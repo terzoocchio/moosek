@@ -1,2 +1,2 @@
-# I file restano identici byte per byte: con gli stessi sorgenti la compilazione dà lo stesso eseguibile
+# Git conserva ogni file byte per byte, senza convertire le fine riga
 * -text
