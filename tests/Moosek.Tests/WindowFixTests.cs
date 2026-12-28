@@ -178,6 +178,7 @@ namespace Moosek.Tests
             await Open(8);
             Shell.Play(new[] { Find("Sola", @"Uno\a.flac") }, 0, "Prova");
             Shell.Enqueue(Library.Tracks.Where(t => t.Path == copies[1]).ToList());
+            Player.Pause(); // il campione dura due secondi: da solo passerebbe al brano in coda
             await OpenPart("Doppioni");
             await Until(() => Fix.Shown.Count == 2 && Fix.Shown.All(r => ((DuplicateRow)r).IsKnown), "le ha confrontate");
             DuplicateRow same = Fix.Shown.Cast<DuplicateRow>().Single(r => r.Title == "Disco"), other = Fix.Shown.Cast<DuplicateRow>().Single(r => r.Title == "Sola");

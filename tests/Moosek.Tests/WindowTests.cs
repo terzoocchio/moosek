@@ -49,7 +49,7 @@ namespace Moosek.Tests
         [Fact]
         public void Alla_riapertura_ritrova_brano_coda_sezione_e_finestra() => Run(async () =>
         {
-            foreach (string name in new[] { "Alba", "Brina", "Cenere", "Duna" }) Song(name + ".mp3", name, "Tizio", "Disco");
+            foreach (string name in new[] { "Alba", "Brina", "Cenere", "Duna" }) Song(name + ".mp3", name, "Tizio", "Disco", "variabile.mp3");
             await Open(4);
             Assert.Equal(new[] { "Alba", "Brina", "Cenere", "Duna" }, Titles(List));
             Shell.Play(new[] { Find("Alba"), Find("Brina"), Find("Cenere") }, 1, "Prova");
@@ -432,7 +432,7 @@ namespace Moosek.Tests
         {
             Song("a.mp3", "Alba", "Tizio");
             string one = Temp.File("1 primo.mp3"), two = Temp.File("2 secondo.mp3"), other = Directory.CreateDirectory(Temp.File("Altra")).FullName, list = Temp.File("Festa.m3u");
-            foreach (string path in new[] { one, two, Path.Combine(other, "Nuovo.mp3") }) File.Copy(Signal.Sample("tono.mp3"), path);
+            foreach (string path in new[] { one, two, Path.Combine(other, "Nuovo.mp3") }) File.Copy(Signal.Sample("variabile.mp3"), path);
             File.WriteAllLines(list, new[] { "2 secondo.mp3", "1 primo.mp3" });
             await Open(1);
             Window.OpenFromOutside(new[] { two }); // Windows avvia Moosek una volta per ogni file scelto, in ordine sparso

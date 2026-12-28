@@ -37,7 +37,7 @@ namespace Moosek.Tests
         /// <summary>I campioni durano un attimo, e i brani troppo corti non si propongono: si finge che siano canzoni intere.</summary>
         private async Task OpenLong(params string[] titles)
         {
-            for (int i = 0; i < titles.Length; i++) Song(titles[i] + ".mp3", titles[i], "Artista " + (char)('A' + i), "Disco " + (char)('A' + i));
+            for (int i = 0; i < titles.Length; i++) Song(titles[i] + ".mp3", titles[i], "Artista " + (char)('A' + i), "Disco " + (char)('A' + i), "variabile.mp3"); // quindici secondi: a computer lento non finisce durante la prova
             await Open(titles.Length);
             foreach (var track in Library.Tracks) track.DurationMs = 180000;
         }
