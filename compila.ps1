@@ -23,7 +23,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'Serve il .NET SDK. Si installa con: winget install Microsoft.DotNet.SDK.8'
 }
 
-Invoke-Dotnet build "$PSScriptRoot\src\Moosek" -c Release -v quiet -nologo -clp:NoSummary
+Invoke-Dotnet build "$PSScriptRoot\src\Moosek" -c Release -v quiet -nologo '-clp:NoSummary' # tra apici: attraverso una funzione PowerShell lo spezzerebbe in due
 
 if ($Prove) { & "$PSScriptRoot\prove.ps1" }
 
