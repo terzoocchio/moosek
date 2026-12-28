@@ -105,6 +105,22 @@ namespace Moosek.Tests
         }
     }
 
+    /// <summary>Dove sta il progetto, e dove finisce ciò che producono le prove a richiesta.</summary>
+    internal static class Project
+    {
+        private static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
+        /// <summary>L'ultimo eseguibile consegnato, dalla cartella dist; null se non c'è.</summary>
+        public static string? Delivered(string name)
+        {
+            string path = Path.Combine(Root(), "dist", name);
+            return File.Exists(path) ? path : null;
+        }
+
+        /// <summary>Immagini e resoconti, accanto ai file di compilazione.</summary>
+        public static string Results(string folder) => Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA")!, "Moosek-build", folder)).FullName;
+    }
+
     /// <summary>Cartella temporanea che sparisce a fine prova.</summary>
     internal sealed class TempFolder : IDisposable
     {

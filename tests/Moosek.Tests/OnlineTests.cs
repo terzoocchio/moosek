@@ -426,10 +426,10 @@ namespace Moosek.Tests
         [Fact]
         public async Task Oltre_il_limite_si_aspetta()
         {
-            var throttle = new Throttle(3, TimeSpan.FromMilliseconds(300));
+            var throttle = new Throttle(3, TimeSpan.FromSeconds(1));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < 7; i++) await throttle.Wait(CancellationToken.None);
-            Assert.InRange(watch.ElapsedMilliseconds, 590, 1500);
+            Assert.InRange(watch.ElapsedMilliseconds, 1990, 3900); // due attese, non una per richiesta: sarebbero almeno quattro
         }
     }
 

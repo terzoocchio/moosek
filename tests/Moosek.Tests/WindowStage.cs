@@ -135,7 +135,7 @@ namespace Moosek.Tests
             AppPaths.UseFolder(Temp.File("profilo"));
         }
 
-        public void Dispose()
+        public virtual void Dispose()
         {
             _ui.Run(async () => { Close(); await Settle(); }); // ciò che resta in sospeso si vede adesso, non nella prova dopo
             Temp.Dispose();
@@ -173,22 +173,29 @@ namespace Moosek.Tests
         /// <summary>Apre Moosek, o lo riapre com'era stato lasciato.</summary>
         private protected async Task Open(int songs, double width = 1180, double height = 760, Action<MainWindow>? before = null)
         {
-            bool first = !File.Exists(AppPaths.Settings);
+            Show(core =>
+            {
+                core.Settings.Folders = new List<string> { Music };
+                (core.Settings.WindowWidth, core.Settings.WindowHeight, core.Settings.Theme) = (width, height, "chiaro");
+            }, before);
+            await Until(() => Library.IsLoaded && Library.ScansCompleted > 0 && Library.Tracks.Count == songs && Library.Catalog.Albums.Sum(a => a.Tracks.Count) == Library.Tracks.Count(t => t.Album.Length > 0), songs + " brani in libreria");
+            await Settle();
+        }
+
+        /// <param name="first">Che cosa preparare quando il profilo è nuovo.</param>
+        /// <param name="before">Che cosa fare alla finestra prima che si veda.</param>
+        private protected void Show(Action<Core> first, Action<MainWindow>? before = null)
+        {
+            bool isNew = !File.Exists(AppPaths.Settings);
             _core = new Core(a => Application.Current.Dispatcher.BeginInvoke(a), new AudioEngine(rate => new SilentOutput(rate)), Net, Bin);
             _catalogSeen = 0;
             LibraryService library = _core.Library; // può avvisare ancora una volta dopo che Moosek è stato chiuso
             library.Changed += () => _catalogSeen = Field<int>(library, "_catalogVersion");
-            if (first)
-            {
-                _core.Settings.Folders = new List<string> { Music };
-                (_core.Settings.WindowWidth, _core.Settings.WindowHeight, _core.Settings.Theme) = (width, height, "chiaro");
-            }
+            if (isNew) first(_core);
             _core.Start();
             _window = new MainWindow(_core) { ShowInTaskbar = false };
             before?.Invoke(_window);
             _window.Show();
-            await Until(() => Library.IsLoaded && Library.ScansCompleted > 0 && Library.Tracks.Count == songs && Library.Catalog.Albums.Sum(a => a.Tracks.Count) == Library.Tracks.Count(t => t.Album.Length > 0), songs + " brani in libreria");
-            await Settle();
         }
 
         /// <summary>Aspetta che una cosa sia vera, e che la finestra l'abbia disegnata.</summary>

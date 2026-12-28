@@ -4,7 +4,7 @@
 .DESCRIPTION
     Serve un .NET SDK, dalla versione 3.1 in poi. I file intermedi vanno in %LOCALAPPDATA%\Moosek-build, non qui.
 .PARAMETER Prove
-    Prima di consegnare esegue le prove automatiche, tranne quelle che vanno su internet. Serve anche FFmpeg.
+    Prima di consegnare esegue le prove automatiche, con prove.ps1. Serve anche FFmpeg.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File compila.ps1 -Prove
 #>
@@ -23,14 +23,9 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'Serve il .NET SDK. Si installa con: winget install Microsoft.DotNet.SDK.8'
 }
 
-Invoke-Dotnet build "$PSScriptRoot\src\Moosek" -c Release -v quiet
+Invoke-Dotnet build "$PSScriptRoot\src\Moosek" -c Release -v quiet -nologo -clp:NoSummary
 
-if ($Prove) {
-    $tests = "$PSScriptRoot\tests\Moosek.Tests"
-    Invoke-Dotnet build $tests -c Release -v quiet
-    Invoke-Dotnet test $tests -c Release --no-build --filter 'Gruppo!=rete&Gruppo!=tempi'
-    Invoke-Dotnet test $tests -c Release --no-build --filter 'Gruppo=tempi' # misurano la velocità: da sole
-}
+if ($Prove) { & "$PSScriptRoot\prove.ps1" }
 
 # Un file solo con due nomi: quando si chiama Setup, Moosek si installa.
 $exe = "$env:LOCALAPPDATA\Moosek-build\Moosek\bin\Release\net48\Moosek.exe"

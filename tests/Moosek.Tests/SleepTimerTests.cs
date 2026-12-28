@@ -17,13 +17,14 @@ namespace Moosek.Tests
         private readonly List<string> _started = new List<string>();
         private readonly Player _player;
         private readonly SleepTimer _timer;
+        private DateTime _clock = new DateTime(2026, 1, 1, 23, 0, 0, DateTimeKind.Utc); // va avanti solo quando lo dice la prova
         private FakeOutput? _output;
 
         public SleepTimerTests()
         {
             _player = new Player(new AudioEngine(rate => _output = new FakeOutput(rate, _heard)), _ui.Post);
             _player.TrackChanged += () => _started.Add(_player.Current?.Title ?? "-");
-            _timer = new SleepTimer(_player, _ui.Post, fade: TimeSpan.FromMilliseconds(400));
+            _timer = new SleepTimer(_player, _ui.Post, () => _clock);
         }
 
         public void Dispose() { _timer.Dispose(); _player.Dispose(); }
@@ -41,10 +42,12 @@ namespace Moosek.Tests
             _player.Queue.Repeat = RepeatMode.One;
             _player.Play(Album("A", "variabile.flac"), 0, "Prova");
             _ui.Until(() => _player.Engine.Now.Playing && _output!.Gain > 0.99, "avvio");
-            _timer.Start(TimeSpan.FromMilliseconds(600));
+            _timer.Start(TimeSpan.FromSeconds(12.2));
             Assert.True(_timer.IsOn);
+            _clock = _clock.AddSeconds(5);
             _ui.Until(() => _output!.Gain < 0.6 && _output.Gain > 0.01, "sfuma");
             Assert.True(_player.IsPlaying); // si abbassa, non si ferma di colpo
+            _clock = _clock.AddSeconds(8);
             _ui.Until(() => !_player.IsPlaying, "pausa");
             _ui.Until(() => _player.Engine.IsSettled && !_player.Engine.Now.Playing, "fermo");
             Assert.False(_timer.IsOn);
@@ -59,11 +62,13 @@ namespace Moosek.Tests
             _player.Queue.Repeat = RepeatMode.One;
             _player.Play(Album("A", "variabile.flac"), 0, "Prova");
             _ui.Until(() => _player.Engine.Now.Playing && _output!.Gain > 0.99, "avvio");
-            _timer.Start(TimeSpan.FromMilliseconds(450));
+            _timer.Start(TimeSpan.FromSeconds(12));
+            _clock = _clock.AddSeconds(5);
             _ui.Until(() => _output!.Gain < 0.6, "sfuma");
             _timer.Cancel();
             _ui.Until(() => _output!.Gain > 0.99, "volume pieno");
-            Thread.Sleep(500);
+            _clock = _clock.AddSeconds(30);
+            Thread.Sleep(150); // un giro di timer è di 50 millisecondi
             _ui.Drain();
             Assert.True(_player.IsPlaying);
         }
@@ -71,20 +76,18 @@ namespace Moosek.Tests
         [Fact]
         public void Dice_quanto_manca_e_avvisa_a_ogni_minuto()
         {
-            var clock = new DateTime(2026, 1, 1, 23, 0, 0, DateTimeKind.Utc);
-            using var timer = new SleepTimer(_player, _ui.Post, now: () => clock);
             int told = 0;
-            timer.Changed += () => told++;
-            timer.Start(TimeSpan.FromMinutes(30));
-            Assert.Equal((30, 1), (timer.MinutesLeft, told));
-            clock = clock.AddSeconds(20);
-            Assert.Equal(30, timer.MinutesLeft); // arrotondato per eccesso: "tra 30 minuti" finché non ne mancano 29
-            clock = clock.AddSeconds(41);
-            Assert.Equal(29, timer.MinutesLeft);
-            timer.Start(TimeSpan.FromMinutes(15)); // un'altra scelta sostituisce la prima
-            Assert.Equal((15, 2), (timer.MinutesLeft, told));
-            timer.Cancel();
-            Assert.Equal((0, 3, false), (timer.MinutesLeft, told, timer.IsOn));
+            _timer.Changed += () => told++;
+            _timer.Start(TimeSpan.FromMinutes(30));
+            Assert.Equal((30, 1), (_timer.MinutesLeft, told));
+            _clock = _clock.AddSeconds(20);
+            Assert.Equal(30, _timer.MinutesLeft); // arrotondato per eccesso: "tra 30 minuti" finché non ne mancano 29
+            _clock = _clock.AddSeconds(41);
+            Assert.Equal(29, _timer.MinutesLeft);
+            _timer.Start(TimeSpan.FromMinutes(15)); // un'altra scelta sostituisce la prima
+            Assert.Equal((15, 2), (_timer.MinutesLeft, told));
+            _timer.Cancel();
+            Assert.Equal((0, 3, false), (_timer.MinutesLeft, told, _timer.IsOn));
         }
 
         [Fact]

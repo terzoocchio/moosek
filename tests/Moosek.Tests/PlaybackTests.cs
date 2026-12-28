@@ -483,7 +483,7 @@ namespace Moosek.Tests
             _ui.Until(() => player.Engine.Now.Playing, "avvio");
             _ui.Until(() => player.Position.TotalMilliseconds > milliseconds, "attesa");
             player.PlayNext(new[] { T("variabile.flac", "C") });
-            _ui.Until(() => player.Engine.IsSettled, "motore in pari");
+            player.Engine.WhileReleased("", () => { }); // il motore ha eseguito l'ordine: da qui si sa se era in tempo
             late |= player.Current!.Title != "A" || player.Position.TotalMilliseconds > 650; // a computer occupato il momento giusto può essere già passato
             _ui.Until(() => player.Current!.Title != "A", "brano dopo", 8); // B dura quindici secondi
             Assert.Equal("C", player.Current!.Title);

@@ -137,14 +137,16 @@ Moosek è scritto in C# con WPF, su .NET Framework 4.8. Per compilarlo serve un 
 powershell -ExecutionPolicy Bypass -File compila.ps1
 ```
 
-Con `-Prove` esegue prima le prove automatiche, che richiedono anche FFmpeg. Il risultato finisce in `dist`.
+Il risultato finisce in `dist`. Con `-Prove` esegue prima le prove automatiche, che richiedono anche FFmpeg. Si possono eseguire anche da sole, o un gruppo alla volta, con `prove.ps1`: le istruzioni sono all'inizio del file.
 
 | Cartella | Contenuto |
 |---|---|
 | `src/Moosek` | il programma |
 | `tests/Moosek.Tests` | le prove, su file sintetici |
-| `strumenti` | gli script che hanno prodotto icona, marchio e carattere |
+| `strumenti` | gli script che hanno prodotto icone, marchio, carattere e le copertine inventate delle immagini qui sopra, e uno che occupa i processori per provare Moosek a computer pieno |
 | `docs` | [il progetto](docs/superpowers/specs/2026-12-27-moosek-design.md), con le scelte e le ragioni, e i piani di lavoro della [prima versione](docs/superpowers/plans/2026-12-27-moosek.md) e della [1.1](docs/superpowers/plans/2026-12-28-moosek-otto-funzioni.md) |
+
+[CLAUDE.md](CLAUDE.md) spiega com'è fatto dentro e dove ci si aggancia per aggiungere qualcosa. In [prossimi passi](docs/prossimi-passi.md) ci sono le cose da provare dal vero e le migliorie possibili.
 
 ## Licenze
 

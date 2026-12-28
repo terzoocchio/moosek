@@ -16,7 +16,7 @@ namespace Moosek.Tests
         private readonly BlockingCollection<Action> _queue = new BlockingCollection<Action>();
         public void Post(Action action) => _queue.Add(action);
         public void Drain() { while (_queue.TryTake(out var action)) action(); }
-        public void Until(Func<bool> condition, string what = "condizione", int seconds = 60) // chi lavora con poca precedenza, a computer occupato, aspetta il suo turno
+        public void Until(Func<bool> condition, string what = "condizione", int seconds = 180) // chi lavora con poca precedenza, a computer occupato, aspetta il suo turno
         {
             var limit = Stopwatch.StartNew();
             while (!condition())

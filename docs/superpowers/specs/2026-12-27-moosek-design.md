@@ -306,11 +306,15 @@ Ai servizi arrivano solo titolo, artista, album e durata del brano. Nessun accou
 
 ## Prove
 
+`prove.ps1` le esegue a gruppi, ognuno nel suo processo. Fotografie, servizi veri, libreria vera e misure sull'exe girano solo se li si chiede.
+
 - **Unità:** coda, ricerca, raggruppamento, lettura dei nomi file, LRC, M3U, punteggio, colori, indice, ascolti, brani simili, timer, dati scritti male, doppioni, nomi.
 - **Integrazione:** tag, decodifica, spostamenti e annullamenti su file sintetici generati con ffmpeg, in tutti i formati. Mai sui file dell'utente. Il volume percepito si confronta con quello che misura FFmpeg.
-- **Servizi veri:** poche richieste con brani molto noti, in un gruppo separato.
-- **Interfaccia:** la finestra vera, pilotata su un desktop invisibile per non disturbare chi usa il PC, e fotografata in chiaro, scuro, mini, schermo intero e contrasto elevato.
-- **Vincoli:** misurati sull'exe finale.
+- **Interfaccia:** la finestra vera, pilotata su un desktop invisibile per non disturbare chi usa il PC, e fotografata in chiaro, scuro, mini, schermo intero e contrasto elevato con dodici dischi inventati.
+- **Programma:** l'exe vero, sullo stesso tipo di desktop: file aperti da fuori, seconda istanza, installazione, aggiornamento dalla versione consegnata, disinstallazione.
+- **Servizi veri:** poche richieste con brani molto noti.
+- **Libreria vera:** le regole di «Da sistemare» e le pagine su quella di chi usa il PC, in sola lettura. È qui che si vedono le proposte sbagliate: gli esempi inventati non bastano.
+- **Vincoli:** misurati sull'exe finale. Il tempo di apertura si confronta con quello della versione consegnata.
 
 ## Consegna
 

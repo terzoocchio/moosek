@@ -67,7 +67,7 @@ namespace Moosek.Tests
         private AudioEvent Wait(AudioEventKind kind)
         {
             var limit = Stopwatch.StartNew();
-            while (limit.ElapsedMilliseconds < 15000)
+            while (limit.ElapsedMilliseconds < 60000) // a computer occupato FFmpeg può metterci molto a partire
                 if (_events.TryTake(out var e, 200) && e.Kind == kind) return e;
             throw new TimeoutException("Evento non arrivato: " + kind);
         }
