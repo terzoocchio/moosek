@@ -7,6 +7,9 @@ using Moosek.Library;
 
 namespace Moosek.Playback
 {
+    /// <summary>Dove la musica si deve fermare da sola.</summary>
+    internal enum StopPoint { Never, TrackEnd, AlbumEnd }
+
     /// <summary>
     /// Tiene insieme coda e motore audio, e parla all'interfaccia nel suo thread. Ogni comando aggiorna subito ciò che si
     /// vede; il motore segue appena può.
@@ -23,6 +26,7 @@ namespace Moosek.Playback
         private int _errors;
         private TimeSpan? _realDuration;
         private bool _advancing;
+        private StopPoint _stopAt;
 
         public Player(AudioEngine engine, Action<Action> post)
         {
@@ -34,6 +38,10 @@ namespace Moosek.Playback
 
         public PlayQueue Queue { get; } = new PlayQueue();
         public AudioEngine Engine => _engine;
+        /// <summary>Da un posto in coda, la funzione che ne dice il livello. La mette <see cref="Leveler"/>.</summary>
+        public Func<QueueItem, Func<float>>? LevelOf { get; set; }
+        /// <summary>Allunga una coda che sta per finire. La mette <see cref="Continuation"/>.</summary>
+        public Action? Prolong { get; set; }
         public Track? Current { get; private set; }
         /// <summary>Cambia appena lo si chiede; se il motore non ci riesce, si corregge.</summary>
         public bool IsPlaying { get; private set; }
@@ -46,7 +54,28 @@ namespace Moosek.Playback
         public event Action? Sought;
         public event Action<Track?, Exception>? Failed;
         public event Action? DeviceLost;
+        /// <summary>La musica si è fermata da sola: era finita la coda, oppure si è arrivati al punto voluto.</summary>
+        public event Action? Stopped;
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        /// <summary>Raggiunto il punto, torna a "mai".</summary>
+        public StopPoint StopAt
+        {
+            get => _stopAt;
+            set
+            {
+                if (_stopAt == value) return;
+                _stopAt = value;
+                Announce();
+            }
+        }
+
+        /// <summary>Prima di questo brano la musica deve fermarsi.</summary>
+        private bool StopsBefore(QueueItem next)
+        {
+            if (_stopAt != StopPoint.AlbumEnd) return _stopAt == StopPoint.TrackEnd;
+            return next.Track.AlbumGroup == null || next.Track.AlbumGroup != Current?.AlbumGroup || Queue.Upcoming.Count == 0; // l'ultima: se si ripete, l'album ricomincia
+        }
 
         public TimeSpan Position
         {
@@ -139,6 +168,7 @@ namespace Moosek.Playback
         {
             _errors = 0;
             bool play = IsPlaying || !_opened;
+            if (Queue.WantsSimilar) Prolong?.Invoke(); // da fermi non lo si è ancora fatto
             if (Queue.Peek() == null && Queue.Upcoming.Count == 0) return;
             _advancing = true;
             Queue.Advance(byUser: true);
@@ -173,14 +203,6 @@ namespace Moosek.Playback
             Show();
         }
 
-        /// <summary>Rimette una coda salvata prima di una modifica. Se il brano in ascolto è lo stesso, la musica non si interrompe.</summary>
-        public void RestoreQueue(PlayQueue.State state)
-        {
-            bool same = ReferenceEquals(state.Current, Queue.Current);
-            Queue.Restore(state);
-            if (!same) Open(TimeSpan.Zero, IsPlaying);
-        }
-
         private void Open(TimeSpan start, bool play)
         {
             var item = Queue.Current;
@@ -189,7 +211,7 @@ namespace Moosek.Playback
             _opened = true;
             _announced = null;
             IsPlaying = play;
-            _opening = _engine.Open(new AudioSource(item.Track.Path, item), start, play);
+            _opening = _engine.Open(Source(item), start, play);
             Announce();
             Show();
         }
@@ -220,9 +242,12 @@ namespace Moosek.Playback
         {
             if (!_opened) return;
             var next = Queue.Peek();
+            if (next != null && StopsBefore(next)) next = null;
             _announced = next;
-            _engine.SetNext(next == null ? null : new AudioSource(next.Track.Path, next));
+            _engine.SetNext(next == null ? null : Source(next));
         }
+
+        private AudioSource Source(QueueItem item) => new AudioSource(item.Track.Path, item, LevelOf?.Invoke(item));
 
         private void OnEngine(AudioEvent e)
         {
@@ -261,12 +286,16 @@ namespace Moosek.Playback
 
         private void OnFinished()
         {
-            if (Queue.Peek() == null) { End(); return; }
-            // Il prossimo annunciato era illeggibile e il sostituto è arrivato a musica finita.
+            var next = Queue.Peek();
+            if (next == null) { End(); return; }
+            // Qui si voleva arrivare; oppure il prossimo annunciato era illeggibile, e il sostituto è arrivato a musica finita.
+            bool stop = StopsBefore(next);
             _advancing = true;
             Queue.Advance(byUser: false);
             _advancing = false;
-            Open(TimeSpan.Zero, true);
+            if (stop) _stopAt = StopPoint.Never;
+            Open(TimeSpan.Zero, play: !stop);
+            if (stop) Stopped?.Invoke();
         }
 
         /// <summary>La musica è finita: l'ultimo brano resta in vista, pronto a ricominciare.</summary>
@@ -276,6 +305,7 @@ namespace Moosek.Playback
             _start = TimeSpan.Zero;
             IsPlaying = false;
             OnState();
+            Stopped?.Invoke();
         }
 
         private void OnFailed(QueueItem? item, Exception error)

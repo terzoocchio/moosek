@@ -17,7 +17,7 @@ namespace Moosek.Library
     /// <summary>Un file di musica. Si modifica solo dal thread dell'interfaccia, dopo che è entrato in libreria.</summary>
     internal sealed class Track : INotifyPropertyChanged
     {
-        private NameGuess? _guess;
+        private Tuple<NameGuess>? _guess; // un riferimento solo: lo calcola il primo thread che ne ha bisogno
         private string? _searchText, _titleKey, _artistKey, _albumKey;
         private bool _isCurrent;
 
@@ -27,7 +27,7 @@ namespace Moosek.Library
         public long Size { get; set; }
         /// <summary>Data di modifica del file, in tick UTC.</summary>
         public long Modified { get; set; }
-        /// <summary>Quando è entrato in libreria.</summary>
+        /// <summary>Quando è entrato in libreria, in tick UTC. Zero se non si sa ancora.</summary>
         public long Added { get; set; }
 
         public string Title { get; set; } = "";
@@ -66,7 +66,7 @@ namespace Moosek.Library
         public TimeSpan Duration => TimeSpan.FromMilliseconds(DurationMs);
         public string DurationText => DurationMs > 0 ? Text.Duration(Duration) : "";
 
-        public NameGuess Guess => _guess ?? (_guess = FileNameParser.Parse(FileName)).Value;
+        public NameGuess Guess => (_guess ??= Tuple.Create(FileNameParser.Parse(FileName))).Item1;
 
         /// <summary>Quello che si mostra: l'etichetta se c'è, altrimenti ciò che dice il nome del file.</summary>
         public string DisplayTitle => Title.Length > 0 ? Title : Guess.Title ?? FileName;

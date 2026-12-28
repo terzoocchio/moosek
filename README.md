@@ -1,6 +1,6 @@
 # Moosek
 
-Un lettore per la musica che hai sul PC. È un file solo da poco più di un megabyte, si apre in circa un secondo anche con migliaia di brani e, quando lo chiudi, non lascia niente in funzione.
+Un lettore per la musica che hai sul PC. È un file solo da un megabyte e mezzo, si apre in circa un secondo anche con migliaia di brani e, quando lo chiudi, non lascia niente in funzione.
 
 ![La finestra di Moosek: a sinistra il brano in ascolto con il testo, a destra gli album](docs/immagini/moosek.png)
 
@@ -8,10 +8,11 @@ Un lettore per la musica che hai sul PC. È un file solo da poco più di un mega
 
 - **Legge le tue cartelle.** Parte dalla cartella Musica di Windows. Le altre si aggiungono trascinandole nella finestra. Se copi, sposti o cambi un file, se ne accorge.
 - **Suona**, senza pause tra un brano e l'altro, con coda, playlist, ordine casuale e ripetizione. Quando lo riapri riprendi da dov'eri.
+- **Tiene lo stesso volume** tra un brano e l'altro, e finita la coda continua con brani simili della tua libreria.
 - **Prende il colore dal disco.** La metà sinistra è la copertina dell'album in ascolto, tinta del suo colore. `F11` la porta a tutta finestra, `Ctrl+M` la riduce a un mini-player che resta in primo piano.
 - **Mostra il testo** della canzone. Se esiste quello sincronizzato scorre con la musica, e un clic su una riga porta a quel punto.
 - **Modifica i dati** di un brano o di molti insieme: titolo, artista, album, anno, genere, copertina, testo.
-- **Trova online quello che manca.** «Da sistemare» raccoglie i brani senza titolo, artista, album o copertina, cerca e propone. Scrive solo ciò che lasci spuntato, e solo nei campi vuoti.
+- **Mette in ordine la libreria.** «Da sistemare» trova dati mancanti, dati scritti male, doppioni e file con il nome sbagliato, e propone come correggerli.
 
 Non ci sono finestre di conferma. Quello che fai si annulla con `Ctrl+Z`.
 
@@ -20,6 +21,35 @@ Non ci sono finestre di conferma. Quello che fai si annulla con `Ctrl+Z`.
 Ha un tema chiaro e uno scuro. Se non scegli, segue quello di Windows.
 
 ![Moosek con il tema scuro](docs/immagini/moosek-scuro.png)
+
+## Mentre ascolti
+
+Il pulsante con i due cursori, accanto al volume, apre le opzioni di ascolto:
+
+- **Ferma la musica** tra 15, 30, 45 o 60 minuti, a fine brano o a fine album. Allo scadere del tempo la musica sfuma. Sul pulsante compaiono i minuti che mancano.
+- **Uscita audio:** quella di Windows, oppure sempre le stesse cuffie, casse o DAC. Se scolleghi quella scelta, Moosek usa quella di Windows finché non torna.
+- **Volume uniforme.** Le canzoni registrate forte si abbassano, quelle piano si alzano fin dove non distorcono. Nell'insieme la musica suona un po' più piano: alza il volume una volta sola. Un album ascoltato in ordine conserva i suoi piani e i suoi forti.
+- **Continua con brani simili.** Li vedi in fondo alla coda già durante l'ultimo brano, e lì trovi anche «Ferma qui».
+
+Nella pagina Playlist tre elenchi si compilano da soli: «Aggiunti di recente», «Più ascoltati» e «Mai ascoltati». Un brano conta come ascoltato dopo la metà, o dopo quattro minuti. Il conteggio resta sul tuo PC.
+
+## Mettere in ordine la libreria
+
+«Da sistemare» ha quattro parti. In tutte vedi com'è adesso e come diventerebbe, scegli con le spunte e puoi annullare.
+
+![La pagina «Da sistemare»: a sinistra i dati scritti male, a destra la correzione proposta](docs/immagini/moosek-in-ordine.png)
+
+| Parte | Che cosa trova | Che cosa fa |
+|---|---|---|
+| **Dati mancanti** | brani senza titolo, artista, album o copertina | cerca online e riempie solo i campi vuoti |
+| **Scritti male** | numeri nel titolo, «(2011 Remaster)», un artista scritto in due modi, brani con l'etichetta di un altro disco | corregge, confrontando i tuoi brani tra loro |
+| **Doppioni** | lo stesso album in due cartelle | sposta nel Cestino la copia che scegli |
+| **Nomi dei file** | file e cartelle con un nome diverso dai dati | li rinomina come `Artista\Album (anno)\01 - Titolo` |
+
+- Sono già spuntate solo le proposte sicure. Tra i doppioni, solo le copie con l'audio identico; tra i nomi, nessuna.
+- Se qualcosa va bene com'è, `Canc` o il tasto destro, «Lascia così»: non viene più proposto.
+- Playlist, coda e conteggio degli ascolti seguono i file anche quando cambiano nome.
+- Conviene andare da sinistra a destra: i nomi dei file vengono dai dati, quindi prima si sistemano quelli.
 
 ## Installarlo
 
@@ -63,7 +93,7 @@ Se un formato non prevede etichette scrivibili, le modifiche le ricorda Moosek e
 | `Ctrl+E` | modifica i dettagli |
 | `Ctrl+Z` | annulla |
 | `Canc` | togli dalla playlist o dalla coda |
-| `Ctrl+1` `2` `3` `4` | brani, album, artisti, playlist |
+| `Ctrl+1` `2` `3` `4` `5` | brani, album, artisti, playlist, da sistemare |
 | `Ctrl+L` | vai al brano in ascolto |
 | `Ctrl+M` | mini-player |
 | `F11` | copertina e testo a tutta finestra |
@@ -76,18 +106,22 @@ Funzionano anche i tasti multimediali della tastiera e delle cuffie.
 
 Per scrivere le etichette Moosek lavora su una copia, la rilegge, controlla che l'audio sia lo stesso e solo allora la mette al posto dell'originale. Se va via la corrente a metà, l'originale è ancora lì.
 
-Moosek non cancella mai la tua musica. Nelle cartelle scrive solo quando salvi qualcosa: le etichette nei brani, e una copertina trovata online come `cover.jpg` quando la cartella contiene un solo album.
+Moosek non elimina mai la tua musica. I doppioni che scegli di togliere finiscono nel Cestino, dopo un ultimo confronto con la copia che resta, e se il Cestino non si può usare restano dove sono. Rinominando non sovrascrive niente.
+
+Quando sposta un album porta con sé copertina, libretto e note, se la cartella ha il nome dell'album. Da una cartella qualsiasi, come Download, prende solo i brani e la loro copertina: il resto è tuo e resta dov'è.
+
+Nelle cartelle scrive solo quando glielo chiedi: le etichette nei brani, i nomi nuovi, e una copertina trovata online come `cover.jpg` quando la cartella contiene un solo album.
 
 | Dove | Che cosa |
 |---|---|
-| `%APPDATA%\Moosek` | impostazioni, playlist (`.m3u8`, leggibili da altri lettori), punto in cui eri |
-| `%LOCALAPPDATA%\Moosek` | indice, copertine, testi e forme d'onda. Si può cancellare: si ricostruisce |
+| `%APPDATA%\Moosek` | impostazioni, playlist (`.m3u8`, leggibili da altri lettori), conteggio degli ascolti, punto in cui eri |
+| `%LOCALAPPDATA%\Moosek` | indice, copertine, testi, forme d'onda e volumi misurati. Si può cancellare: si ricostruisce |
 
 `Moosek.exe --profilo D:\Moosek` tiene invece tutto in quella cartella, per esempio su una chiavetta.
 
 ## Internet
 
-Moosek va online in due casi: quando cerchi dati e copertine (Deezer e iTunes) e quando a un brano manca il testo (LRCLIB). Ai servizi arrivano titolo, artista, album e durata del brano, nient'altro. Non ci sono account né statistiche. La ricerca dei testi si spegne nelle impostazioni, e senza connessione il resto funziona.
+Moosek va online in due casi: quando cerchi dati e copertine (Deezer e iTunes) e quando a un brano manca il testo (LRCLIB). Ai servizi arrivano titolo, artista, album e durata del brano, nient'altro. Non ci sono account, e quello che ascolti non lo sa nessuno. La ricerca dei testi si spegne nelle impostazioni, e senza connessione il resto funziona.
 
 ## Se qualcosa non torna
 
@@ -110,7 +144,7 @@ Con `-Prove` esegue prima le prove automatiche, che richiedono anche FFmpeg. Il 
 | `src/Moosek` | il programma |
 | `tests/Moosek.Tests` | le prove, su file sintetici |
 | `strumenti` | gli script che hanno prodotto icona, marchio e carattere |
-| `docs` | [il progetto](docs/superpowers/specs/2026-12-27-moosek-design.md), con le scelte e le ragioni, e il [piano di lavoro](docs/superpowers/plans/2026-12-27-moosek.md) |
+| `docs` | [il progetto](docs/superpowers/specs/2026-12-27-moosek-design.md), con le scelte e le ragioni, e i piani di lavoro della [prima versione](docs/superpowers/plans/2026-12-27-moosek.md) e della [1.1](docs/superpowers/plans/2026-12-28-moosek-otto-funzioni.md) |
 
 ## Licenze
 

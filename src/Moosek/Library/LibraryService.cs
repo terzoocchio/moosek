@@ -35,7 +35,9 @@ namespace Moosek.Library
         // Thread di scansione; i file scartati li legge anche chi salva l'indice.
         private readonly ConcurrentDictionary<string, Track> _notMusic = new ConcurrentDictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
         private bool _running, _again;
+        private int _held;
         private int _started;
+        private long _lastSeen; // l'ultima volta che Moosek ha guardato le cartelle, prima di oggi; zero se non l'ha mai fatto
 
         private readonly ConcurrentDictionary<string, Task<Track?>> _loose = new ConcurrentDictionary<string, Task<Track?>>(StringComparer.OrdinalIgnoreCase);
         private List<FileSystemWatcher> _watchers = new List<FileSystemWatcher>();
@@ -71,6 +73,8 @@ namespace Moosek.Library
         public event Action? ScanProgress;
         /// <summary>Alcuni file sono stati rinominati o spostati: dov'erano e dove sono.</summary>
         public event Action<IReadOnlyList<(string From, string To)>>? Moved;
+        /// <summary>Come <see cref="Moved"/>, ma è stato un altro programma: chi tiene conto dei file per percorso non lo sa ancora.</summary>
+        public event Action<IReadOnlyList<(string From, string To)>>? MovedByOthers;
 
         public Track? Find(string path) => _byPath.TryGetValue(path, out var track) ? track : null;
 
@@ -83,6 +87,7 @@ namespace Moosek.Library
         private void Open()
         {
             var saved = LibraryIndex.Load(_indexPath) ?? new List<Track>();
+            if (saved.Count > 0) _lastSeen = File.GetLastWriteTimeUtc(_indexPath).Ticks;
             foreach (var track in saved.Where(t => t.NotMusic)) _notMusic[track.Path] = track;
             var music = saved.Where(t => !t.NotMusic).ToList();
             var catalog = Catalog.Build(music);
@@ -114,7 +119,7 @@ namespace Moosek.Library
                 {
                     var info = new FileInfo(p);
                     if (!info.Exists) return null;
-                    var track = Read(new FileEntry(p, info.Length, info.LastWriteTimeUtc.Ticks, FileWalker.IsCloudOnly((uint)info.Attributes)));
+                    var track = Read(new FileEntry(p, info.Length, info.LastWriteTimeUtc.Ticks, info.CreationTimeUtc.Ticks, FileWalker.IsCloudOnly((uint)info.Attributes)));
                     return track.NotMusic ? null : track;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) { return null; }
@@ -158,7 +163,7 @@ namespace Moosek.Library
             lock (_gate)
             {
                 if (_stop.IsCancellationRequested) return;
-                if (_running) { _again = true; return; }
+                if (_running || _held > 0) { _again = true; return; }
                 _running = true;
             }
             Task.Run(() =>
@@ -174,11 +179,86 @@ namespace Moosek.Library
                     }
                     lock (_gate)
                     {
-                        if (!_again || _stop.IsCancellationRequested) { _running = false; return; }
+                        if (!_again || _held > 0 || _stop.IsCancellationRequested) { _running = false; Monitor.PulseAll(_gate); return; }
                         _again = false;
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// Sospende i controlli delle cartelle, e aspetta che finisca quello in corso: mentre Moosek sposta dei file, a metà
+        /// lavoro sembrerebbero spariti. Da un thread di lavoro; si riprende con Dispose.
+        /// </summary>
+        /// <exception cref="OperationCanceledException"/>
+        public IDisposable Hold(CancellationToken cancel)
+        {
+            lock (_gate)
+            {
+                _held++;
+                try { while (_running) { cancel.ThrowIfCancellationRequested(); Monitor.Wait(_gate, 100); } }
+                catch { _held--; throw; }
+            }
+            return new Held(this);
+        }
+
+        private sealed class Held : IDisposable
+        {
+            private LibraryService? _library;
+            public Held(LibraryService library) => _library = library;
+            public void Dispose()
+            {
+                if (!(Interlocked.Exchange(ref _library, null) is LibraryService library)) return;
+                lock (library._gate) if (--library._held > 0 || !library._again) return;
+                library.Rescan(); // intanto qualcuno l'aveva chiesto
+            }
+        }
+
+        /// <summary>Moosek ha spostato dei file, nell'ordine dato. Dal thread dell'interfaccia.</summary>
+        public void Relocate(IReadOnlyList<(string From, string To)> moves)
+        {
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (from, to) in moves)
+            {
+                if (!_byPath.TryGetValue(from, out var track)) continue; // un'immagine, un testo
+                _byPath.Remove(from);
+                folders.Add(track.Folder);
+                track.Path = to;
+                _byPath[to] = track;
+                folders.Add(track.Folder);
+                track.Refresh();
+            }
+            var images = moves.Where(m => FileWalker.IsImage(m.From)).ToDictionary(m => m.From, m => m.To, StringComparer.OrdinalIgnoreCase);
+            if (images.Count > 0)
+                foreach (var track in _tracks)
+                    if (track.Cover == CoverSource.Folder && images.TryGetValue(track.CoverFile, out string image)) { track.CoverFile = image; track.Refresh(); }
+            Tell(Disk.Net(moves));
+        }
+
+        private void Tell(IReadOnlyList<(string From, string To)> moves)
+        {
+            try { _overrides.Move(moves); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            Moved?.Invoke(moves);
+        }
+
+        /// <summary>Questi file non ci sono più. Dal thread dell'interfaccia; dopo va chiamato <see cref="TagsChanged"/>.</summary>
+        public void Forget(IReadOnlyCollection<Track> tracks)
+        {
+            var set = new HashSet<Track>(tracks);
+            _tracks.RemoveAll(set.Contains);
+            foreach (var track in set) if (_byPath.TryGetValue(track.Path, out var known) && known == track) _byPath.Remove(track.Path);
+        }
+
+        /// <summary>Sono tornati.</summary>
+        public void Welcome(IReadOnlyCollection<Track> tracks)
+        {
+            foreach (var track in tracks)
+            {
+                if (_byPath.ContainsKey(track.Path)) continue;
+                _byPath[track.Path] = track;
+                _tracks.Add(track);
+            }
         }
 
         private void Scan()
@@ -193,6 +273,8 @@ namespace Moosek.Library
             var gone = known.Values.Where(t => !present.Contains(t.Path) && !files.Unreachable.Exists(u => FileWalker.IsInside(t.Path, u))).ToList();
             var moved = new List<(Track Track, FileEntry File)>();
             var toRead = new List<(Track? Existing, FileEntry File)>();
+            var undated = new List<(Track Track, long Created)>();
+            var respelt = new List<(Track Track, string Path)>();
             bool ffmpeg = Ffmpeg.IsAvailable;
             var lost = gone.Where(t => t.Size > 0).ToLookup(t => (t.Size, t.Modified));
 
@@ -200,6 +282,8 @@ namespace Moosek.Library
             {
                 if (known.TryGetValue(file.Path, out var track))
                 {
+                    if (track.Path != file.Path) respelt.Add((track, file.Path)); // sono cambiate solo le maiuscole
+                    if (track.Added == 0) undated.Add((track, file.Created));
                     bool same = track.Size == file.Size && track.Modified == file.Modified;
                     if (same && (track.TagsRead || file.CloudOnly || !(ffmpeg || TagFormat.CanRead(file.Path)))) continue;
                     if (file.CloudOnly && track.TagsRead) continue; // le etichette già lette valgono più del segnaposto
@@ -223,6 +307,8 @@ namespace Moosek.Library
                 IsScanning = toRead.Count > 0;
                 ScanDone = 0;
                 ScanTotal = toRead.Count;
+                foreach (var (track, created) in undated) track.Added = created;
+                foreach (var (track, path) in respelt) { track.Path = path; track.Refresh(); }
                 var moves = new List<(string From, string To)>();
                 foreach (var (track, file) in moved)
                 {
@@ -240,13 +326,8 @@ namespace Moosek.Library
                     _tracks.RemoveAll(set.Contains);
                     foreach (var track in gone) _byPath.Remove(track.Path);
                 }
-                if (moves.Count > 0)
-                {
-                    try { _overrides.Move(moves); }
-                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
-                    Moved?.Invoke(moves);
-                }
-                if (moved.Count + gone.Count > 0) RebuildCatalog();
+                if (moves.Count > 0) { MovedByOthers?.Invoke(moves); Tell(moves); }
+                if (moved.Count + gone.Count + undated.Count > 0) RebuildCatalog();
                 ScanProgress?.Invoke();
             });
 
@@ -259,7 +340,7 @@ namespace Moosek.Library
                 if (covers) RebuildCatalog();
                 ScanProgress?.Invoke();
             });
-            if (toRead.Count + gone.Count + moved.Count > 0 || covers) SaveNow();
+            if (toRead.Count + gone.Count + moved.Count + undated.Count + respelt.Count > 0 || covers) SaveNow();
         }
 
         private void ReadAll(List<(Track? Existing, FileEntry File)> jobs, CancellationToken cancel)
@@ -291,7 +372,9 @@ namespace Moosek.Library
                 if (existing != null) existing.CopyFrom(fresh);
                 else if (!_byPath.ContainsKey(fresh.Path))
                 {
-                    fresh.Added = now;
+                    // Un file nato dopo l'ultima volta è arrivato quando è nato. Uno più vecchio, portato qui adesso, arriva adesso.
+                    // La prima volta di tutte non si sa: vale la data del file, così gli album non risultano tutti di oggi.
+                    if (fresh.Added <= _lastSeen || fresh.Added > now) fresh.Added = now;
                     _byPath[fresh.Path] = fresh;
                     _tracks.Add(fresh);
                 }
@@ -303,7 +386,7 @@ namespace Moosek.Library
 
         private Track Read(FileEntry file)
         {
-            var track = new Track(file.Path) { Size = file.Size, Modified = file.Modified };
+            var track = new Track(file.Path) { Size = file.Size, Modified = file.Modified, Added = file.Created };
             try
             {
                 if (!file.CloudOnly)
@@ -364,13 +447,15 @@ namespace Moosek.Library
             return answer;
         }
 
-        private void SaveNow()
+        /// <param name="last">Si sta chiudendo: dopo questa volta nessuno scrive più.</param>
+        private void SaveNow(bool last = false)
         {
             try
             {
-                var tracks = _stop.IsCancellationRequested ? _tracks.ToList() : Ask(() => _tracks.ToList());
+                var tracks = last ? _tracks.ToList() : Ask(() => _tracks.ToList());
                 lock (_saver)
                 {
+                    if (!last && _stop.IsCancellationRequested) return; // aspettava il suo turno, e intanto si è chiuso
                     tracks.AddRange(_notMusic.Values);
                     LibraryIndex.Save(_indexPath, tracks);
                 }
@@ -432,7 +517,7 @@ namespace Moosek.Library
             foreach (var watcher in _watchers) watcher.Dispose();
             _debounce.Dispose();
             _saver.Dispose();
-            if (IsLoaded || ScansCompleted > 0) SaveNow();
+            if (IsLoaded || ScansCompleted > 0) SaveNow(last: true);
         }
     }
 }

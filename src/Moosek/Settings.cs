@@ -16,10 +16,20 @@ namespace Moosek
 
         public List<string> Folders { get; set; } = new List<string>();
         public List<string> HiddenPlaylists { get; set; } = new List<string>();
+        /// <summary>Ciò che "Da sistemare" segnalava e che all'utente va bene così.</summary>
+        public List<string> LeftAlone { get; set; } = new List<string>();
         /// <summary>auto, chiaro o scuro.</summary>
         public string Theme { get; set; } = "auto";
         /// <summary>Cerca i testi su internet quando mancano.</summary>
         public bool OnlineLyrics { get; set; } = true;
+
+        /// <summary>Tutti i brani allo stesso livello.</summary>
+        public bool EvenVolume { get; set; } = true;
+        /// <summary>Finita la coda, si prosegue con brani simili.</summary>
+        public bool KeepPlaying { get; set; } = true;
+        /// <summary>L'uscita audio scelta e il suo nome, da mostrare anche quando è scollegata. Vuoti: quella di Windows.</summary>
+        public string Output { get; set; } = "";
+        public string OutputName { get; set; } = "";
 
         public double Volume { get; set; } = 0.8;
         public bool Shuffle { get; set; }

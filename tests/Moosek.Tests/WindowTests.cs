@@ -170,12 +170,12 @@ namespace Moosek.Tests
             await Until(() => Crate.FixCount.Text == "2", "conteggio");
             Crate.Select("sistemare");
             await Settle();
-            var rows = Field<List<FixRow>>(Crate.Page, "_shown");
+            var rows = Fix.Shown.Cast<GapRow>().ToList();
             Assert.Equal(new[] { "Queen, 2 brani", "Queen, manca il titolo, l'artista, l'album e la copertina" }, rows.Select(r => r.Detail));
             Click(Crate, "Cerca online");
             await Until(() => rows.All(r => r.State == FixState.Safe), "proposte");
-            Assert.Equal(new[] { "A Night At The Opera / Queen", "Bohemian Rhapsody / Queen, album Greatest Hits, 1981" }, rows.Select(r => r.ProposalTitle + " / " + r.ProposalDetail));
-            await Until(() => TextOf(Field<Button>(Crate.Page, "_apply")) == "Applica 2", "le proposte sicure sono già scelte");
+            Assert.Equal(new[] { "A Night At The Opera / Queen", "Bohemian Rhapsody / Queen, album Greatest Hits, 1981" }, rows.Select(r => r.NewTitle + " / " + r.NewDetail));
+            await Until(() => TextOf(Field<Button>(Fix, "_apply")) == "Applica 2", "le proposte sicure sono già scelte");
             Click(Crate, "Applica 2");
             await Until(() => Notice == "3 brani sistemati", "scrittura");
 
@@ -184,11 +184,11 @@ namespace Moosek.Tests
             Assert.Equal(("Bohemian Rhapsody", "Queen", "Greatest Hits", 1981, "Rock", CoverSource.Embedded), (saved.Title, saved.Artist, saved.Album, saved.Year, saved.Genre, saved.Cover));
             string cover = Path.Combine(Music, "Opera", "cover.jpg");
             Assert.True(File.Exists(cover));
-            await Until(() => Field<List<FixRow>>(Crate.Page, "_shown").Count == 0, "non manca più nulla");
+            await Until(() => Fix.Shown.Count == 0, "non manca più nulla");
 
             Click(Toast, "Annulla");
             await Until(() => !File.Exists(cover) && TitleInFile(untitled) == "", "tutto come prima");
-            await Until(() => Field<List<FixRow>>(Crate.Page, "_shown").Count == 2, "di nuovo da sistemare");
+            await Until(() => Fix.Shown.Count == 2, "di nuovo da sistemare");
         });
 
         [Fact]
@@ -256,7 +256,7 @@ namespace Moosek.Tests
             File.WriteAllLines(Path.Combine(AppPaths.Playlists, "Vecchia.m3u8"), new[] { "#EXTM3U", here, @"C:\non c'è\più.mp3", outside, @"C:\non c'è\più.mp3" });
             await Open(2);
             await Until(() => Core.Playlists.Items.Count == 1, "playlist letta");
-            Crate.Select("playlist");
+            Crate.OpenPlaylist(Core.Playlists.Items[0], rename: false);
             var detail = Field<TextBlock>(Crate.Page, "_detail");
             await Until(() => detail.Text.Contains("2 file non si trovano più"), "conteggio");
             var list = Field<TrackList>(Crate.Page, "_tracks");

@@ -94,6 +94,9 @@ namespace Moosek.Tags
             }
         }
 
+        /// <summary>C'è scritto qualcosa su questo file.</summary>
+        public bool Has(string path) { lock (_gate) return _items.ContainsKey(path); }
+
         public void Move(IReadOnlyList<(string From, string To)> moves)
         {
             lock (_gate)

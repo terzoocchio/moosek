@@ -303,7 +303,7 @@ namespace Moosek.UI
             var cover = new CoverImage { Width = 48, Height = 48, Margin = new Thickness(0, 0, 12, 0) };
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(Parts.Text(_single ? candidate.Title : candidate.Album, 14.5, strong: true));
-            texts.Children.Add(Parts.Text(string.Join(", ", new[] { candidate.Artist, _single ? candidate.Album : "", candidate.YearText, candidate.DurationText }.Where(p => p.Length > 0)), 13, "Dim"));
+            texts.Children.Add(Parts.Text(string.Join(", ", new[] { candidate.Artist, _single ? candidate.Album : "", candidate.DurationText }.Where(p => p.Length > 0)), 13, "Dim"));
             var row = new DockPanel { Margin = new Thickness(8, 6, 8, 6) };
             row.Children.Add(cover);
             row.Children.Add(texts);

@@ -18,11 +18,12 @@ namespace Moosek.Online
         public static Wanted From(Track track)
         {
             var guess = track.Guess;
+            bool titled = !Placeholder.IsTitle(track.Title);
             return new Wanted
             {
-                Title = track.Title.Length > 0 ? track.Title : guess.Title ?? "",
-                Artist = track.Artist.Length > 0 ? track.Artist : track.AlbumArtist.Length > 0 ? track.AlbumArtist : track.Title.Length > 0 ? "" : guess.Artist ?? "",
-                Album = track.Album.Length > 0 ? track.Album : guess.Album ?? "",
+                Title = titled ? track.Title : guess.Title ?? "",
+                Artist = !Placeholder.IsArtist(track.Artist) ? track.Artist : !Placeholder.IsArtist(track.AlbumArtist) ? track.AlbumArtist : titled ? "" : guess.Artist ?? "",
+                Album = !Placeholder.IsAlbum(track.Album) ? track.Album : guess.Album ?? "",
                 Duration = track.Duration,
                 FolderHints = Catalog.AlbumFolder(track.Folder).Split('\\').Reverse().Take(2).Where(f => !f.EndsWith(":", StringComparison.Ordinal)).ToArray()
             };
@@ -45,24 +46,27 @@ namespace Moosek.Online
         public string ThumbUrl { get; set; } = "";
         public string Source { get; set; } = "";
         public long TrackId, AlbumId;
+        /// <summary>Il servizio la vende come ristampa: la sua data non è quella del disco.</summary>
+        public bool IsReissue;
+        /// <summary>Ha già numero, genere e anno dell'album.</summary>
+        public bool IsComplete;
         public double Score { get; set; }
         /// <summary>Si può applicare senza chiedere: titolo, artista e durata combaciano.</summary>
         public bool IsSafe { get; set; }
 
-        public string YearText => Year > 0 ? Year.ToString() : "";
         public string DurationText => Duration > TimeSpan.Zero ? Text.Duration(Duration) : "";
 
         /// <summary>La modifica che riempie solo i campi vuoti del brano.</summary>
         public TagEdit Fill(Track track)
         {
-            bool sameAlbum = track.Album.Length == 0 || TrackMatcher.Likeness(track.Album, Album) > 0.8;
+            bool sameAlbum = Placeholder.IsAlbum(track.Album) || TrackMatcher.Likeness(track.Album, Album) > 0.8;
             return new TagEdit
             {
-                Title = track.Title.Length == 0 ? NotEmpty(Title) : null,
-                Artist = track.Artist.Length == 0 ? NotEmpty(Artist) : null,
-                Album = track.Album.Length == 0 ? NotEmpty(Album) : null,
-                AlbumArtist = track.AlbumArtist.Length == 0 && sameAlbum ? NotEmpty(AlbumArtist) : null,
-                Genre = track.Genre.Length == 0 ? NotEmpty(Genre) : null,
+                Title = Placeholder.IsTitle(track.Title) ? NotEmpty(Title) : null,
+                Artist = Placeholder.IsArtist(track.Artist) ? NotEmpty(Artist) : null,
+                Album = Placeholder.IsAlbum(track.Album) ? NotEmpty(Album) : null,
+                AlbumArtist = Placeholder.IsArtist(track.AlbumArtist) && sameAlbum ? NotEmpty(AlbumArtist) : null,
+                Genre = track.Genre.Length == 0 || Genres.IsMeaningless(track.Genre) ? NotEmpty(Genre) : null,
                 Year = track.Year == 0 && Year > 0 && sameAlbum ? Year : (int?)null,
                 Number = track.Number == 0 && Number > 0 && sameAlbum ? Number : (int?)null, // la traccia di un altro disco sarebbe un errore
                 Disc = track.Disc == 0 && Disc > 0 && sameAlbum && Number > 0 ? Disc : (int?)null

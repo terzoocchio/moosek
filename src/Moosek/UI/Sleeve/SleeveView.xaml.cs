@@ -75,6 +75,7 @@ namespace Moosek.UI
             QueueTab.Checked += (s, e) => ShowBody("coda");
             VolumeSlider.ValueChanged += (s, e) => { if (!_quiet) Player.Volume = VolumeSlider.Value; };
             MuteButton.Click += (s, e) => ToggleMute();
+            OptionsButton.Click += (s, e) => Menus.Open(Menus.ForListening(_shell), OptionsButton, OptionsButton);
             IdleButton.Click += (s, e) => StartFromIdle();
             _clock.Tick += (s, e) => Tick();
 
@@ -89,11 +90,16 @@ namespace Moosek.UI
             Player.StateChanged += OnStateChanged;
             Player.Sought += () => { _lively = DateTime.UtcNow.AddSeconds(1); Tick(); };
             Queue.Changed += () => { if (_queue?.IsVisible == true) FillQueue(); };
+            _shell.Core.Analysis.Growing += (path, shape) => { if (_shown?.Path == path) Wave.Show(shape, animate: true); };
+            _shell.Core.Analysis.Ready += ShowWave;
+            _shell.Core.Sleep.Changed += ShowSleep;
+            _shell.OptionsChanged += () => { if (_queue?.IsVisible == true) FillQueue(); };
             _shell.Library.Changed += ShowIdle;
             _shell.Library.ScanProgress += ShowIdle;
 
             (Settings.Panel == "coda" ? QueueTab : LyricsTab).IsChecked = true;
             Dress();
+            ShowSleep();
             OnTrackChanged();
         }
 
@@ -290,33 +296,17 @@ namespace Moosek.UI
 
         private async Task LoadWave(Track track, CancellationToken cancel)
         {
-            var cache = _shell.Core.Waveforms;
-            Wave.Show(null, animate: true);
-            var saved = await Task.Run(() => cache.TryGet(track.Path));
-            if (cancel.IsCancellationRequested) return;
-            if (saved != null) { Wave.Show(saved, animate: true); return; }
-            try
-            {
-                await Task.Delay(500, cancel); // chi salta da un brano all'altro non deve far lavorare il disco per niente
-                while (!Player.IsPlaying) await Task.Delay(500, cancel);
-                var (peaks, duration) = await Task.Run(() =>
-                {
-                    var thread = Thread.CurrentThread;
-                    thread.Priority = ThreadPriority.BelowNormal;
-                    try
-                    {
-                        return Waveform.Compute(track.Path, cancel, partial => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (!cancel.IsCancellationRequested) Wave.Show(partial, animate: true); })));
-                    }
-                    finally { thread.Priority = ThreadPriority.Normal; }
-                }, cancel);
-                if (cancel.IsCancellationRequested) return;
-                Wave.Show(peaks, animate: true);
-                Player.SetRealDuration(track, duration);
-                Tick();
-                _ = Task.Run(() => cache.Store(track.Path, peaks));
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception e) when (e is AudioFormatException || e is IOException || e is UnauthorizedAccessException) { } // restano i punti, che funzionano lo stesso da cursore
+            Wave.Show(null, animate: true); // i punti funzionano lo stesso da cursore
+            var known = await Task.Run(() => _shell.Core.Analysis.Find(track.Path));
+            if (!cancel.IsCancellationRequested && known != null) ShowWave(track.Path, known);
+        }
+
+        private void ShowWave(string path, Analysis found)
+        {
+            if (_shown?.Path != path) return;
+            Wave.Show(found.Shape, animate: true);
+            Player.SetRealDuration(_shown, found.Duration);
+            Tick();
         }
 
         // ---- Testo e coda
@@ -357,8 +347,20 @@ namespace Moosek.UI
                 rows.Add(new HeadingRow { Text = next.Count > 0 ? "Poi da " + Queue.ContextName : "Da " + Queue.ContextName, Action = next.Count > 0 ? null : "Svuota", Run = _shell.ClearQueue });
                 rows.AddRange(rest.Select(i => new TrackRow(i.Track, i)));
             }
-            if (rows.Count == 0) rows.Add(new HeadingRow { Text = Queue.Repeat == RepeatMode.All ? "Alla fine si ricomincia" : "Dopo questo brano non c'è altro" });
-            _queue!.Show(rows);
+            if (Queue.Similar.Count > 0)
+            {
+                rows.Add(new HeadingRow { Text = rows.Count > 0 ? "Poi brani simili" : "Brani simili", Action = "Ferma qui", Run = _shell.StopAfterQueue });
+                rows.AddRange(Queue.Similar.Select(i => new TrackRow(i.Track, i)));
+            }
+            if (rows.Count == 0)
+            {
+                bool goesOn = Settings.KeepPlaying && Queue.WantsSimilar;
+                rows.Add(Queue.Repeat != RepeatMode.None ? new HeadingRow { Text = Queue.Repeat == RepeatMode.All ? "Alla fine si ricomincia" : "Questo brano si ripete" }
+                    : goesOn ? new HeadingRow { Text = "Poi si continua con brani simili" }
+                    : new HeadingRow { Text = "Dopo non c'è altro", Action = Settings.KeepPlaying && !Queue.Ends ? null : "Continua con brani simili", Run = () => _shell.SetKeepPlaying(true) });
+            }
+            var before = new System.Collections.Generic.HashSet<object?>(_queue!.Rows.OfType<TrackRow>().Select(r => r.Queued));
+            _queue.Show(rows, fromTop: !rows.OfType<TrackRow>().Any(r => before.Contains(r.Queued))); // è un'altra coda: si guarda dall'inizio
         }
 
         private async Task LoadLyrics(bool again = false)
@@ -453,6 +455,19 @@ namespace Moosek.UI
             VolumeIcon.Glyph = Icon.Find(Player.Volume <= 0 ? "VolumeOff" : Player.Volume < 0.5 ? "VolumeLow" : "VolumeHigh");
             Hint.SetText(MuteButton, Player.Volume <= 0 ? "Riattiva l'audio" : "Silenzia");
             _quiet = false;
+        }
+
+        /// <summary>Se la musica si fermerà da sola, al posto delle opzioni c'è la luna, con i minuti che mancano.</summary>
+        private void ShowSleep()
+        {
+            var sleep = _shell.Core.Sleep;
+            bool counts = sleep.MinutesLeft > 0;
+            OptionsIcon.Glyph = Icon.Find(sleep.IsOn ? "Moon" : "Options");
+            SleepText.Text = counts ? sleep.MinutesLeft + "′" : "";
+            SleepText.Visibility = counts ? Visibility.Visible : Visibility.Collapsed;
+            OptionsButton.Width = counts ? double.NaN : 36;
+            OptionsButton.MinWidth = counts ? 62 : 0;
+            Hint.SetText(OptionsButton, sleep.IsOn ? Menus.WhenItStops(_shell) : "Opzioni di ascolto");
         }
 
         private void Tick()

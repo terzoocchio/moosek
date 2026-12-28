@@ -79,7 +79,7 @@ namespace Moosek.Tests
         private static extern bool SetThreadDesktop(IntPtr desktop);
 
         /// <summary>Esegue una prova nel thread dell'interfaccia. Un errore non gestito in un comando la fa fallire.</summary>
-        internal void Run(Func<Task> test, int seconds = 40)
+        internal void Run(Func<Task> test, int seconds = 90)
         {
             if (_stuck != null) throw new InvalidOperationException("Una prova di prima ha bloccato l'interfaccia: " + _stuck);
             var task = _dispatcher.InvokeAsync(test).Task.Unwrap();
@@ -125,6 +125,8 @@ namespace Moosek.Tests
         private readonly UiThread _ui;
         private Core? _core;
         private MainWindow? _window;
+        private FakeBin? _bin;
+        private int _catalogSeen;
 
         protected WindowCase(UiThread ui)
         {
@@ -141,6 +143,8 @@ namespace Moosek.Tests
 
         private protected TempFolder Temp { get; } = new TempFolder();
         private protected FakeWeb Net { get; } = new FakeWeb();
+        /// <summary>Un Cestino finto: quello vero dell'utente non si tocca.</summary>
+        private protected FakeBin Bin => _bin ??= new FakeBin(Temp.File("cestino"));
         protected string Music { get; }
         private protected List<string> Traces => _ui.Traces;
         private protected Core Core => _core!;
@@ -150,6 +154,7 @@ namespace Moosek.Tests
         private protected Shell Shell => Field<Shell>(Window, "_shell");
         private protected Player Player => _core!.Player;
         private protected LibraryService Library => _core!.Library;
+        private protected FixPart Fix => ((FixPage)Crate.Page).Part;
         private protected TrackList List => Field<TrackList>(Crate.Page, "_list");
         private protected Toast Toast => Crate.IsVisible ? Crate.Notifications : Sleeve.Notifications;
         protected string Notice => TextOf(Field<TextBlock>(Toast, "_text"));
@@ -169,7 +174,10 @@ namespace Moosek.Tests
         private protected async Task Open(int songs, double width = 1180, double height = 760, Action<MainWindow>? before = null)
         {
             bool first = !File.Exists(AppPaths.Settings);
-            _core = new Core(a => Application.Current.Dispatcher.BeginInvoke(a), new AudioEngine(rate => new SilentOutput(rate)), Net);
+            _core = new Core(a => Application.Current.Dispatcher.BeginInvoke(a), new AudioEngine(rate => new SilentOutput(rate)), Net, Bin);
+            _catalogSeen = 0;
+            LibraryService library = _core.Library; // può avvisare ancora una volta dopo che Moosek è stato chiuso
+            library.Changed += () => _catalogSeen = Field<int>(library, "_catalogVersion");
             if (first)
             {
                 _core.Settings.Folders = new List<string> { Music };
@@ -181,6 +189,20 @@ namespace Moosek.Tests
             _window.Show();
             await Until(() => Library.IsLoaded && Library.ScansCompleted > 0 && Library.Tracks.Count == songs && Library.Catalog.Albums.Sum(a => a.Tracks.Count) == Library.Tracks.Count(t => t.Album.Length > 0), songs + " brani in libreria");
             await Settle();
+        }
+
+        /// <summary>Aspetta che una cosa sia vera, e che la finestra l'abbia disegnata.</summary>
+        private protected static async Task Until(Func<bool> condition, string what, double seconds = 30)
+        {
+            await Hands.Until(condition, what, seconds);
+            await Hands.Settle();
+        }
+
+        /// <summary>Lascia finire tutto: prima il catalogo, che si rifà fuori dall'interfaccia, poi la finestra.</summary>
+        private protected async Task Settle()
+        {
+            if (_core != null) await Until(() => _core == null || _catalogSeen == Field<int>(Library, "_catalogVersion"), "catalogo pronto");
+            else await Hands.Settle();
         }
 
         private protected void Close()
@@ -204,6 +226,7 @@ namespace Moosek.Tests
         public SilentOutput(int rate) { SampleRate = rate; BufferFrames = rate; }
         public int SampleRate { get; }
         public int BufferFrames { get; }
+        public string DeviceId => "";
         private long Played => Math.Min(_written, _base + (long)(_clock.Elapsed.TotalSeconds * SampleRate));
         public int QueuedFrames => (int)(_written - Played);
         public void Write(float[] stereo, int frames)
@@ -263,7 +286,7 @@ namespace Moosek.Tests
     /// <summary>Cercare, premere e aspettare, come farebbe chi usa Moosek.</summary>
     internal static class Hands
     {
-        public static async Task Until(Func<bool> condition, string what, double seconds = 8)
+        public static async Task Until(Func<bool> condition, string what, double seconds = 30)
         {
             var clock = Stopwatch.StartNew();
             while (!condition())

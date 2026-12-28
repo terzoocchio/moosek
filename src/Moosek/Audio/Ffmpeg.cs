@@ -179,7 +179,7 @@ namespace Moosek.Audio
             probe.Format == "shn" || probe.Format == "osq" || probe.Format == "mpc8" ||
             probe.Format == "wav" && !probe.Codec.StartsWith("pcm_", StringComparison.Ordinal);
 
-        private readonly string _path;
+        private string _path;
         private readonly string _mix;
         private readonly bool _decodeToSeek;
         private readonly byte[] _bytes = new byte[64 * 1024];
@@ -249,6 +249,8 @@ namespace Moosek.Audio
             _delivered = 0;
             _released = true;
         }
+
+        public override void Moved(string path) => _path = path;
 
         public override void Seek(TimeSpan position) => Launch(position < TimeSpan.Zero ? TimeSpan.Zero : position);
 

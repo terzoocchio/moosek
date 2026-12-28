@@ -20,6 +20,13 @@ namespace Moosek.Tags
         public bool IsEmpty => Title == null && Artist == null && Album == null && AlbumArtist == null && Genre == null && Lyrics == null &&
                                Year == null && Number == null && Disc == null && !ChangesCover;
 
+        /// <summary>Questa modifica più un'altra: dove entrambe dicono qualcosa vale questa.</summary>
+        public TagEdit With(TagEdit other) => new TagEdit
+        {
+            Title = Title ?? other.Title, Artist = Artist ?? other.Artist, Album = Album ?? other.Album, AlbumArtist = AlbumArtist ?? other.AlbumArtist, Genre = Genre ?? other.Genre, Lyrics = Lyrics ?? other.Lyrics,
+            Year = Year ?? other.Year, Number = Number ?? other.Number, Disc = Disc ?? other.Disc, Cover = ChangesCover ? Cover : other.Cover, RemoveCover = ChangesCover ? RemoveCover : other.RemoveCover
+        };
+
         /// <summary>Toglie i campi che valgono già così, per non riscrivere un file senza motivo.</summary>
         public TagEdit Only(Track track) => new TagEdit
         {

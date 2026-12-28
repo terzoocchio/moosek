@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using Moosek.Audio;
@@ -100,6 +101,42 @@ namespace Moosek.UI
             queue.Repeat = queue.Repeat == RepeatMode.None ? RepeatMode.All : queue.Repeat == RepeatMode.All ? RepeatMode.One : RepeatMode.None;
         }
 
+        /// <summary>È cambiata una delle opzioni qui sotto: chi le mostra si aggiorna.</summary>
+        public event Action? OptionsChanged;
+
+        /// <summary>Tutti i brani allo stesso volume.</summary>
+        public void SetEvenVolume(bool on)
+        {
+            Settings.EvenVolume = Core.Leveler.IsOn = on;
+            Settings.Save();
+            OptionsChanged?.Invoke();
+        }
+
+        /// <summary>Finita la coda, si continua con brani simili.</summary>
+        public void SetKeepPlaying(bool on)
+        {
+            Settings.KeepPlaying = Core.Continuation.IsOn = on;
+            if (on) Player.Queue.Ends = false; // chi aveva svuotato la coda ha cambiato idea
+            Settings.Save();
+            OptionsChanged?.Invoke();
+        }
+
+        /// <summary>Dalla coda: niente brani simili, né adesso né la prossima volta.</summary>
+        public void StopAfterQueue()
+        {
+            SetKeepPlaying(false);
+            Done("Finita la coda, la musica si ferma", () => { SetKeepPlaying(true); return Task.CompletedTask; });
+        }
+
+        /// <param name="output">Dove si sente la musica; nullo per seguire Windows.</param>
+        public void SetOutput(AudioDevice? output)
+        {
+            Settings.Output = Player.Engine.Device = output?.Id ?? "";
+            Settings.OutputName = output?.Name ?? "";
+            Settings.Save();
+            OptionsChanged?.Invoke();
+        }
+
         public void PlayNext(IReadOnlyList<Track> tracks) => AddToQueue(tracks, Player.PlayNext, "Subito dopo: ");
         public void Enqueue(IReadOnlyList<Track> tracks) => AddToQueue(tracks, Player.Enqueue, "In coda: ");
 
@@ -122,19 +159,7 @@ namespace Moosek.UI
         {
             var state = Player.Queue.Save();
             change();
-            Done(what, () =>
-            {
-                // Intanto può essere partito un altro brano: si rimette la coda, non si torna indietro nell'ascolto.
-                var now = Player.Queue.Current;
-                if (now != null && now != state.Current)
-                {
-                    state.Manual.Remove(now);
-                    state.At = Math.Max(state.At, state.Order.IndexOf(now));
-                    state.Current = now;
-                }
-                Player.Queue.Restore(state);
-                return Task.CompletedTask;
-            });
+            Done(what, () => { Player.Queue.Undo(state); return Task.CompletedTask; });
         }
 
         // ---- Playlist
@@ -245,25 +270,61 @@ namespace Moosek.UI
             {
                 bool now = Stage.CanOpenSheet;
                 if (now) reopen();
-                ShowErrors(outcome, now ? null : reopen); // intanto si è passati ad altro: si riapre se lo si chiede
+                ShowErrors(outcome, NotSaved, reopen: now ? null : reopen); // intanto si è passati ad altro: si riapre se lo si chiede
             }
             else Report(outcome, outcome.Saved == 1 && edits.Count == 1 ? "Modificato: " + edits[0].Track.DisplayTitle : Text.Count(outcome.Saved, "brano modificato", "brani modificati"));
         });
 
-        /// <summary>Dice com'è andata una scrittura e la rende annullabile.</summary>
-        public void Report(EditOutcome outcome, string what)
+        private static readonly (string One, string Many) NotSaved = ("non è stato salvato", "non sono stati salvati"), Stayed = ("è rimasto dov'era", "sono rimasti dov'erano");
+
+        /// <summary>Le copie di troppo vanno nel Cestino.</summary>
+        public Task Recycle(IReadOnlyList<(Track Drop, Track Keep, bool Exact)> pairs, Action<int> progress, CancellationToken cancel) => Write(async () =>
         {
-            Func<Task>? undo = outcome.Undo == null ? null : (Func<Task>)(async () => { var undone = await outcome.Undo(); if (undone.Errors.Count > 0) ShowErrors(undone); });
-            if (outcome.Errors.Count == 0) { if (undo != null) Done(what, undo); return; }
-            if (undo != null) Remember(what, undo);
-            ShowErrors(outcome);
+            var outcome = await Core.Keeper.Recycle(pairs, progress, cancel);
+            Report(outcome, Text.Count(outcome.Saved, "brano spostato", "brani spostati") + " nel Cestino", Stayed);
+        });
+
+        /// <summary>File e cartelle prendono i nomi proposti.</summary>
+        public Task Rename(IReadOnlyList<NamingGroup> groups, Action<int> progress, CancellationToken cancel) => Write(async () =>
+        {
+            var outcome = await Core.Keeper.Rename(groups, progress, cancel);
+            Report(outcome, Text.Count(outcome.Saved, "file rinominato", "file rinominati"), Stayed);
+        });
+
+        /// <summary>Ciò che va bene così non si segnala più, finché l'utente non ci ripensa.</summary>
+        /// <param name="memo">Come lo si riconosce la prossima volta.</param>
+        /// <param name="leave">Falso: torna a segnalarlo.</param>
+        /// <param name="what">Il nome da mostrare.</param>
+        /// <param name="changed">Avvisa chi mostra l'elenco, anche dopo un ripensamento.</param>
+        public void LeaveAlone(string memo, bool leave, string what, Action changed)
+        {
+            void Set(bool on)
+            {
+                Settings.LeftAlone.RemoveAll(m => m == memo);
+                if (on) Settings.LeftAlone.Add(memo);
+                Settings.Save();
+                changed();
+            }
+            Set(leave);
+            Done((leave ? "Resta così: " : "Di nuovo da sistemare: ") + what, () => { Set(!leave); return Task.CompletedTask; });
         }
 
-        private void ShowErrors(EditOutcome outcome, Action? reopen = null)
+        /// <summary>Dice com'è andata una scrittura e la rende annullabile.</summary>
+        public void Report(EditOutcome outcome, string what) => Report(outcome, what, NotSaved);
+
+        private void Report(EditOutcome outcome, string what, (string One, string Many) failed)
+        {
+            Func<Task>? undo = outcome.Undo == null ? null : (Func<Task>)(async () => { var undone = await outcome.Undo(); if (undone.Errors.Count > 0) ShowErrors(undone, failed); });
+            if (outcome.Errors.Count == 0) { if (undo != null) Done(what, undo); return; }
+            if (undo != null) Remember(what, undo);
+            ShowErrors(outcome, failed, undo == null ? "" : what + ". ");
+        }
+
+        private void ShowErrors(EditOutcome outcome, (string One, string Many) failed, string done = "", Action? reopen = null)
         {
             var (track, message) = outcome.Errors[0];
-            string text = outcome.Errors.Count == 1 ? $"«{track.DisplayTitle}» non è stato salvato. {message}" : $"{outcome.Errors.Count} brani non sono stati salvati. Il primo è «{track.DisplayTitle}»: {message}";
-            Stage.Notify(new Notice { Text = text, IsError = true, Action = reopen == null ? "Mostra il file" : "Riapri", Run = reopen ?? (() => ShowInFolder(track)) });
+            string text = outcome.Errors.Count == 1 ? $"«{track.DisplayTitle}» {failed.One}. {message}" : $"{outcome.Errors.Count.ToString("N0", Text.Italian)} brani {failed.Many}. Il primo è «{track.DisplayTitle}»: {message}";
+            Stage.Notify(new Notice { Text = done + text, IsError = true, Action = reopen == null ? "Mostra il file" : "Riapri", Run = reopen ?? (() => ShowInFolder(track)) });
         }
 
         public void Edit(IReadOnlyList<Track> tracks, bool search = false)

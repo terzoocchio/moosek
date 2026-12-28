@@ -37,7 +37,8 @@ namespace Moosek.Library
     internal sealed class Catalog
     {
         public const string VariousArtists = "Artisti vari";
-        private static readonly Regex DiscFolder = new Regex(@"^(cd|disc|disco|disk|dvd)\s*[-_#]?\s*\d{1,2}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex DiscFolder = new Regex(@"^(cd|disc|disco|disk|dvd)\s*[-_#]?\s*[0-9]{1,2}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Digits = new Regex("[0-9]{1,2}", RegexOptions.CultureInvariant);
 
         /// <summary>In ordine alfabetico.</summary>
         public List<Album> Albums { get; private set; } = new List<Album>();
@@ -68,6 +69,13 @@ namespace Moosek.Library
         {
             int slash = folder.LastIndexOf('\\');
             return slash > 0 && DiscFolder.IsMatch(folder.Substring(slash + 1)) ? folder.Substring(0, slash) : folder;
+        }
+
+        /// <returns>Il numero di una cartella "CD2", o zero.</returns>
+        internal static int DiscOfFolder(string folder)
+        {
+            string album = AlbumFolder(folder);
+            return folder.Length > album.Length && int.TryParse(Digits.Match(folder.Substring(album.Length)).Value, out int disc) ? disc : 0;
         }
 
         /// <summary>Una cartella con dentro uno o più album.</summary>
@@ -105,11 +113,17 @@ namespace Moosek.Library
             }
 
             var albums = new Dictionary<string, Album>(StringComparer.Ordinal);
-            Album Get(string title, string artist, string key, bool compilation)
+            var origins = new Dictionary<Album, Shelf>();
+            var spread = new HashSet<Album>(); // hanno brani in più cartelle
+            Album Get(string title, string artist, string key, bool compilation, Shelf from)
             {
                 string full = title + "\n" + key;
                 if (!albums.TryGetValue(full, out var album))
+                {
                     albums[full] = album = new Album { Key = full, Artist = artist, IsCompilation = compilation };
+                    origins[album] = from;
+                }
+                else if (origins[album] != from) spread.Add(album);
                 return album;
             }
 
@@ -128,7 +142,7 @@ namespace Moosek.Library
                 if (shared == null && mixed && list.Count * 2 >= group.Key.Shelf.Count)
                 {
                     // Artisti diversi, ma la cartella è quasi tutta di questo album: è una compilation.
-                    Get(group.Key.Album, VariousArtists, group.Key.Shelf.Name, true).Tracks.AddRange(list);
+                    Get(group.Key.Album, VariousArtists, group.Key.Shelf.Name, true, group.Key.Shelf).Tracks.AddRange(list);
                     continue;
                 }
                 if (disagree) shared = null;
@@ -137,18 +151,27 @@ namespace Moosek.Library
                 foreach (var track in list)
                 {
                     string artist = track.AlbumArtist.Length > 0 ? track.AlbumArtist : shared ?? Text.MainArtist(track.KnownArtist);
-                    if (album == null || artist != last) album = Get(group.Key.Album, artist, Text.SortKey(artist), IsVarious(artist));
+                    if (album == null || artist != last) album = Get(group.Key.Album, artist, Text.SortKey(artist), IsVarious(artist), group.Key.Shelf);
                     last = artist;
                     album.Tracks.Add(track);
                 }
             }
+
+            foreach (var album in spread)
+                foreach (var other in Records(album).Skip(1))
+                {
+                    var record = new Album { Key = album.Key + "\n" + AlbumFolder(other[0].Folder).ToLowerInvariant(), Artist = album.Artist, IsCompilation = album.IsCompilation };
+                    record.Tracks.AddRange(other);
+                    albums[record.Key] = record;
+                    album.Tracks.RemoveAll(new HashSet<Track>(other).Contains);
+                }
 
             foreach (var album in albums.Values)
             {
                 album.Title = MostCommon(album.Tracks.Select(t => t.Album));
                 if (!album.IsCompilation || album.Artist != VariousArtists)
                     album.Artist = album.IsCompilation ? VariousArtists : album.Artist.Length > 0 ? album.Artist : "Artista sconosciuto";
-                album.Year = album.Tracks.Where(t => t.Year > 0).GroupBy(t => t.Year).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault()?.Key ?? 0;
+                album.Year = YearOf(album.Tracks);
                 album.TitleKey = Text.SortKey(album.Title);
                 album.ArtistKey = Text.SortKey(album.Artist);
                 album.Added = album.Tracks.Max(t => t.Added);
@@ -156,6 +179,38 @@ namespace Moosek.Library
             }
             Albums = albums.Values.OrderBy(a => a.TitleKey, StringComparer.Ordinal).ThenBy(a => a.ArtistKey, StringComparer.Ordinal).ToList();
         }
+
+        /// <summary>
+        /// Più dischi di un artista possono avere lo stesso nome: i Killing Joke ne hanno due che si chiamano "Killing Joke". Sono diversi se
+        /// stanno in cartelle diverse, con un altro anno e, agli stessi numeri, altri titoli.
+        /// </summary>
+        private static List<List<Track>> Records(Album album)
+        {
+            var records = new List<List<Track>>();
+            foreach (var place in album.Tracks.GroupBy(t => AlbumFolder(t.Folder), StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Select(g => g.ToList()).ToList())
+            {
+                int year = YearOf(place);
+                var home = records.Where(r => !AreDifferent(r, place)).OrderBy(r => YearOf(r) == year ? 0 : 1).FirstOrDefault();
+                if (home == null) records.Add(place); else home.AddRange(place);
+            }
+            return records;
+        }
+
+        private static bool AreDifferent(List<Track> a, List<Track> b)
+        {
+            int x = YearOf(a), y = YearOf(b);
+            if (x == 0 || y == 0 || x == y) return false;
+            var titles = a.Where(t => t.Number > 0).ToLookup(NumberKey, t => t.TitleKey);
+            int same = 0, other = 0;
+            foreach (var track in b)
+                if (track.Number > 0 && titles.Contains(NumberKey(track)))
+                    if (titles[NumberKey(track)].Contains(track.TitleKey)) same++; else other++;
+            return other > 2 && other > same * 2;
+        }
+
+        private static int NumberKey(Track track) => Math.Max(1, track.Disc > 0 ? track.Disc : DiscOfFolder(track.Folder)) * 10000 + track.Number;
+
+        private static int YearOf(List<Track> tracks) => tracks.Where(t => t.Year > 0).GroupBy(t => t.Year).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault()?.Key ?? 0;
 
         /// <summary>Scorre gli album dal più vecchio e dà a ogni artista i suoi brani, già in ordine; quelli senza album stanno in fondo.</summary>
         private void GroupArtists(IEnumerable<Track> loose)

@@ -199,9 +199,10 @@ namespace Moosek.UI
 
         private void CountGaps()
         {
+            // Il numero dice solo che cosa manca: il resto si cerca quando la pagina è aperta, e non è detto che sia da cambiare.
             int gaps = Gaps.Find(_shell.Library.Tracks, _shell.Library.Catalog).Count;
-            FixCount.Text = gaps.ToString("N0", Text.Italian);
-            FixTab.Visibility = gaps > 0 || _section == "sistemare" ? Visibility.Visible : Visibility.Collapsed;
+            FixCount.Text = gaps > 0 ? gaps.ToString("N0", Text.Italian) : "";
+            FixTab.Visibility = _shell.Library.Tracks.Count > 0 || _section == "sistemare" ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ShowScan()

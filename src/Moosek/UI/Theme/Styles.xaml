@@ -510,11 +510,15 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Border x:Name="Box" CornerRadius="4" BorderThickness="2" BorderBrush="{DynamicResource Faint}" Background="Transparent">
-                        <ui:Icon x:Name="Mark" Glyph="{StaticResource IconCheck}" Width="12" Height="12" Foreground="{DynamicResource Ground}" Visibility="Hidden" />
+                        <Grid>
+                            <ui:Icon x:Name="Mark" Glyph="{StaticResource IconCheck}" Width="12" Height="12" Foreground="{DynamicResource Ground}" Visibility="Hidden" />
+                            <Rectangle x:Name="Some" Width="10" Height="2" Fill="{DynamicResource Accent}" Visibility="Hidden" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}" /><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter TargetName="Mark" Property="Visibility" Value="Visible" /></Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter TargetName="Some" Property="Visibility" Value="Visible" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

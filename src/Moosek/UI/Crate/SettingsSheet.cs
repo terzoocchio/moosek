@@ -24,7 +24,7 @@ namespace Moosek.UI
             ("Ctrl+E", "Modifica dettagli"),
             ("Ctrl+Z", "Annulla l'ultima modifica"),
             ("Canc", "Togli dalla playlist o dalla coda"),
-            ("Ctrl+1, 2, 3 o 4", "Brani, album, artisti, playlist"),
+            ("Ctrl+1, 2, 3, 4 o 5", "Brani, album, artisti, playlist, da sistemare"),
             ("Ctrl+L", "Vai al brano in ascolto"),
             ("Ctrl+M", "Mini-player"),
             ("F11", "Copertina e testo a tutta finestra"),
@@ -36,6 +36,8 @@ namespace Moosek.UI
         private readonly StackPanel _body = new StackPanel { Margin = new Thickness(24, 0, 24, 24) }, _folders = new StackPanel(), _formats = new StackPanel(), _installed = new StackPanel();
         private readonly ScrollViewer _scroll;
         private readonly TextBlock _shortcutsTitle;
+        private readonly CheckBox _even = Switch("Volume uniforme tra un brano e l'altro"), _goOn = Switch("Finita la coda, continua con brani simili");
+        private readonly Button _output = new Button { Style = Parts.Style("LinkButton"), FontSize = 15, Margin = new Thickness(12, 0, 0, 0) };
         private readonly bool _toShortcuts;
 
         public SettingsSheet(Shell shell, bool toShortcuts = false)
@@ -61,13 +63,29 @@ namespace Moosek.UI
             row.Children.Add(again);
             _body.Children.Add(row);
 
+            Title("Ascolto");
+            _even.Click += (s, e) => shell.SetEvenVolume(_even.IsChecked == true);
+            _goOn.Click += (s, e) => shell.SetKeepPlaying(_goOn.IsChecked == true);
+            _goOn.Margin = new Thickness(0, 10, 0, 12);
+            _output.Click += (s, e) => Menus.Open(Menus.ForOutputs(shell), _output, _output);
+            _output.SetResourceReference(Control.ForegroundProperty, "Dim");
+            var output = new DockPanel();
+            var outputLabel = Parts.Text("Uscita audio", 15);
+            DockPanel.SetDock(outputLabel, Dock.Left);
+            output.Children.Add(outputLabel);
+            output.Children.Add(_output);
+            _output.HorizontalAlignment = HorizontalAlignment.Left;
+            foreach (var part in new UIElement[] { _even, _goOn, output }) _body.Children.Add(part);
+            shell.OptionsChanged += ShowOptions;
+
             Title("Aspetto");
             var theme = Parts.Choice("Tema", new[] { ("auto", "Come Windows"), ("chiaro", "Chiaro"), ("scuro", "Scuro") }, shell.Settings.Theme, shell.Stage.SetTheme);
             foreach (RadioButton option in theme.Children) option.FontSize = 15;
             _body.Children.Add(theme);
 
             Title("Testi delle canzoni");
-            var online = new CheckBox { Style = Parts.Style("Switch"), IsChecked = shell.Settings.OnlineLyrics, Content = Parts.Text("Cercali online quando mancano", 15) };
+            var online = Switch("Cercali online quando mancano");
+            online.IsChecked = shell.Settings.OnlineLyrics;
             online.Click += (s, e) => { shell.Settings.OnlineLyrics = online.IsChecked == true; shell.Settings.Save(); shell.Stage.LyricsChanged(); };
             _body.Children.Add(online);
             Note("Ai servizi online arrivano solo titolo, artista, album e durata del brano.");
@@ -101,12 +119,13 @@ namespace Moosek.UI
             licenses.Click += (s, e) => shell.ShowLicenses();
             _body.Children.Add(licenses);
             ShowFolders();
+            ShowOptions();
             ShowFormats();
             ShowInstalled();
         }
 
         public FrameworkElement View => _view;
-        public void OnClosing() { }
+        public void OnClosing() => _shell.OptionsChanged -= ShowOptions;
         public void TakeFocus()
         {
             ShowFormats(); // FFmpeg può essere stato installato nel frattempo
@@ -120,6 +139,17 @@ namespace Moosek.UI
             title.Margin = new Thickness(0, 26, 0, 10);
             _body.Children.Add(title);
             return title;
+        }
+
+        private static CheckBox Switch(string text) => new CheckBox { Style = Parts.Style("Switch"), Content = Parts.Text(text, 15) };
+
+        /// <summary>Le stesse opzioni si cambiano anche dalla Copertina.</summary>
+        private void ShowOptions()
+        {
+            var settings = _shell.Settings;
+            _even.IsChecked = settings.EvenVolume;
+            _goOn.IsChecked = settings.KeepPlaying;
+            _output.Content = settings.Output.Length == 0 ? "Quella di Windows" : settings.OutputName;
         }
 
         private void Note(string text) => _body.Children.Add(Small(text));

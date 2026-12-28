@@ -13,6 +13,10 @@ namespace Moosek.Library
         public string File { get; set; } = "";
         /// <summary>Creata in Moosek. Le altre sono file trovati nelle cartelle dell'utente: si leggono e basta.</summary>
         public bool IsOwn { get; set; }
+        /// <summary>La compila Moosek: si ascolta, ma non si modifica.</summary>
+        public bool IsAutomatic { get; set; }
+        /// <summary>È l'ultima del suo gruppo: nell'elenco sotto c'è una riga.</summary>
+        public bool EndsGroup { get; set; }
         /// <summary>Il file trovato di cui questa è la copia modificata.</summary>
         public string Origin { get; set; } = "";
         public List<string> Paths { get; set; } = new List<string>();
@@ -190,23 +194,56 @@ namespace Moosek.Library
             Edited();
         }
 
-        /// <summary>Alcuni file hanno cambiato posto. Tutti insieme, perché basta rinominare una cartella per spostarne centinaia.</summary>
+        /// <summary>
+        /// Alcuni file hanno cambiato posto. Tutti insieme, perché basta rinominare una cartella per spostarne centinaia.
+        /// Un file di playlist trovato, che resterebbe a indicare i nomi vecchi, si copia.
+        /// </summary>
         public void FilesMoved(IReadOnlyList<(string From, string To)> moves)
         {
             var destination = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (from, to) in moves) destination[from] = to;
             bool any = false;
-            foreach (var playlist in _items)
+            foreach (var playlist in _items.ToList())
             {
-                bool touched = false;
-                for (int i = 0; i < playlist.Paths.Count; i++)
-                    if (destination.TryGetValue(playlist.Paths[i], out string to)) { playlist.Paths[i] = to; touched = true; }
-                any |= touched;
-                if (!touched || !playlist.IsOwn) continue;
-                try { Save(playlist); }
+                if (destination.TryGetValue(playlist.Origin, out string origin)) playlist.Origin = origin;
+                if (!playlist.IsOwn && destination.TryGetValue(playlist.File, out string file)) playlist.File = file;
+                bool touched = playlist.Paths.Any(destination.ContainsKey);
+                if (!touched) continue;
+                any = true;
+                playlist.Paths = playlist.Paths.Select(p => destination.TryGetValue(p, out string to) ? to : p).ToList();
+                try
+                {
+                    if (playlist.IsOwn) Save(playlist);
+                    else if (File.Exists(playlist.File)) Update(playlist, playlist.Paths);
+                }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } // qui è già giusta: si riscriverà alla prossima modifica
             }
             if (any) Edited();
+        }
+
+        /// <summary>Al posto di alcune copie ce n'è un'altra. Se c'era già, resta una volta sola.</summary>
+        /// <returns>Rimette le playlist com'erano.</returns>
+        public Action FilesReplaced(IReadOnlyList<(string From, string To)> copies)
+        {
+            var other = copies.ToDictionary(c => c.From, c => c.To, StringComparer.OrdinalIgnoreCase);
+            var undo = new List<Action>();
+            foreach (var playlist in _items.ToList())
+            {
+                if (!playlist.Paths.Any(other.ContainsKey)) continue;
+                var before = playlist.Paths;
+                var present = new HashSet<string>(before.Where(p => !other.ContainsKey(p)), StringComparer.OrdinalIgnoreCase);
+                var after = new List<string>();
+                foreach (string path in before)
+                    if (!other.TryGetValue(path, out string to)) after.Add(path);
+                    else if (present.Add(to)) after.Add(to);
+                try
+                {
+                    var changed = Update(playlist, after);
+                    undo.Add(changed == playlist ? () => Update(playlist, before) : (Action)(() => { Delete(changed); Restore(playlist); }));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
+            return () => { foreach (var step in undo) step(); };
         }
 
         private void Save(Playlist playlist) =>

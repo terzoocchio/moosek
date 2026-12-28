@@ -38,13 +38,22 @@
                 <Button x:Name="NextButton" Grid.Column="3" Style="{StaticResource IconButton}" Width="44" Height="44" ui:Hint.Text="Brano successivo (Ctrl+Destra)"><ui:Icon Glyph="{StaticResource IconNext}" Width="22" Height="22" /></Button>
                 <ToggleButton x:Name="RepeatToggle" Grid.Column="4" Style="{StaticResource IconToggle}" IsThreeState="True" ui:Hint.Text="Ripeti"><ui:Icon x:Name="RepeatIcon" Glyph="{StaticResource IconRepeat}" /></ToggleButton>
             </Grid>
-            <!-- Testo, coda, volume -->
-            <DockPanel x:Name="TabsPart" LastChildFill="False" Height="36">
+            <!-- Testo, coda, opzioni di ascolto, volume: il cursore del volume prende lo spazio che resta, fino a un certo punto -->
+            <Grid x:Name="TabsPart" Height="36">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="1000*" MaxWidth="84" />
+                </Grid.ColumnDefinitions>
                 <RadioButton x:Name="LyricsTab" Style="{StaticResource TextTab}" GroupName="Corpo" Content="Testo" FontSize="15" VerticalAlignment="Center" Margin="0,0,18,0" />
-                <RadioButton x:Name="QueueTab" Style="{StaticResource TextTab}" GroupName="Corpo" Content="Coda" FontSize="15" VerticalAlignment="Center" />
-                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Style="{StaticResource LineSlider}" Maximum="1" SmallChange="0.05" LargeChange="0.1" Width="84" VerticalAlignment="Center" ui:Hint.Text="Volume (Ctrl+Su, Ctrl+Giù)" />
-                <Button x:Name="MuteButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="0,0,4,0"><ui:Icon x:Name="VolumeIcon" Glyph="{StaticResource IconVolumeHigh}" /></Button>
-            </DockPanel>
+                <RadioButton x:Name="QueueTab" Grid.Column="1" Style="{StaticResource TextTab}" GroupName="Corpo" Content="Coda" FontSize="15" VerticalAlignment="Center" />
+                <Button x:Name="OptionsButton" Grid.Column="3" Style="{StaticResource IconButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Icon x:Name="OptionsIcon" Glyph="{StaticResource IconOptions}" />
+                        <TextBlock x:Name="SleepText" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" Typography.NumeralAlignment="Tabular" Visibility="Collapsed" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="MuteButton" Grid.Column="4" Style="{StaticResource IconButton}" Margin="0,0,4,0"><ui:Icon x:Name="VolumeIcon" Glyph="{StaticResource IconVolumeHigh}" /></Button>
+                <Slider x:Name="VolumeSlider" Grid.Column="5" Style="{StaticResource LineSlider}" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" ui:Hint.Text="Volume (Ctrl+Su, Ctrl+Giù)" />
+            </Grid>
             <!-- Corpo -->
             <Grid x:Name="BodyPart" />
         </ui:SleevePanel>

@@ -211,6 +211,154 @@ namespace Moosek.Tests
         }
 
         [Fact]
+        public void I_brani_simili_vengono_per_ultimi_e_diventano_parte_della_coda()
+        {
+            var queue = new PlayQueue();
+            queue.Start(Tracks(2), 0, "Album");
+            Assert.False(queue.WantsSimilar);
+            queue.AddSimilar(Tracks(9).Skip(5));
+            Assert.Equal("1 5 6 7 8", Titles(queue.Upcoming));
+            Assert.Equal("0 1 5 6 7 8", Play(queue));
+
+            queue.Start(Tracks(1), 0, "Album");
+            Assert.Empty(queue.Similar); // un altro ascolto, un'altra storia
+            Assert.True(queue.WantsSimilar);
+            queue.AddSimilar(Tracks(9).Skip(5));
+            queue.JumpTo(queue.Upcoming[1]); // quelli in mezzo si saltano
+            Assert.Equal(("6", "7 8"), (queue.Current!.Track.Title, Titles(queue.Upcoming)));
+            Assert.Equal("0", queue.Back()!.Track.Title);
+            Assert.Equal("6 7 8", Titles(queue.Upcoming)); // tornando indietro non si perde nulla
+        }
+
+        [Fact]
+        public void I_brani_simili_si_tolgono_si_spostano_e_tornano_con_annulla()
+        {
+            var queue = new PlayQueue();
+            queue.Start(Tracks(2), 0, "Album");
+            queue.AddSimilar(Tracks(9).Skip(5));
+            var state = queue.Save();
+            queue.Remove(new[] { queue.Similar[1] });
+            Assert.Equal("1 5 7 8", Titles(queue.Upcoming));
+            queue.Move(new[] { queue.Similar[2] }, queue.Rest[0]); // uno dei simili prima dell'album
+            Assert.Equal("8 1 5 7", Titles(queue.Upcoming));
+            queue.Move(new[] { queue.Rest[1] }, queue.Similar[1]); // e uno dell'album in mezzo ai simili
+            Assert.Equal("8 5 1 7", Titles(queue.Upcoming));
+            queue.Move(new[] { queue.Upcoming[0] }, null);
+            Assert.Equal("5 1 7 8", Titles(queue.Upcoming));
+            queue.Restore(state);
+            Assert.Equal(("1 5 6 7 8", 4), (Titles(queue.Upcoming), queue.Similar.Count));
+            queue.Remove(queue.Similar.ToList()); // li ha tolti tutti: non ne vuole altri
+            queue.Advance(byUser: false);
+            Assert.False(queue.WantsSimilar);
+        }
+
+        /// <summary>In ascolto lo 0, poi 7 8 9 aggiunti a mano, poi 5 e 6 scelti da Moosek.</summary>
+        private static PlayQueue WithSimilar()
+        {
+            var queue = new PlayQueue();
+            queue.Start(Tracks(1), 0, "Album");
+            queue.AddSimilar(Tracks(7).Skip(5));
+            queue.Enqueue(Tracks(10).Skip(7));
+            return queue;
+        }
+
+        [Fact]
+        public void Un_brano_messo_in_mezzo_ai_simili_resta_di_chi_l_ha_messo()
+        {
+            var queue = WithSimilar();
+            queue.Move(new[] { queue.UpNext[0] }, queue.Similar[0]); // appena sopra ai simili: in fondo ai propri
+            Assert.Equal(("8 9 7", "5 6"), (Titles(queue.UpNext), Titles(queue.Similar)));
+            queue.Move(new[] { queue.UpNext[0] }, null); // proprio in fondo
+            queue.Move(new[] { queue.UpNext[0] }, queue.Similar[1]); // in mezzo
+            Assert.Equal("7 5 9 6 8", Titles(queue.Upcoming));
+            queue.DropSimilar();
+            Assert.Equal("7 9 8", Titles(queue.Upcoming)); // se ne vanno solo quelli scelti da Moosek
+
+            queue = WithSimilar();
+            queue.Move(new[] { queue.UpNext[0] }, queue.Similar[1]); // 8 9 | 5 7 6
+            queue.JumpTo(queue.Similar[2]);
+            Assert.Equal("8 9 7", Titles(queue.Upcoming)); // saltando avanti non si perde ciò che si è aggiunto a mano
+        }
+
+        [Fact]
+        public void Nemmeno_ripetendo_o_cambiando_album_si_perde()
+        {
+            var queue = WithSimilar();
+            queue.Move(new[] { queue.UpNext[0] }, null);
+            queue.Repeat = RepeatMode.All;
+            Assert.Equal("8 9 7", Titles(queue.Upcoming));
+
+            queue = WithSimilar();
+            queue.Move(new[] { queue.UpNext[0] }, null);
+            queue.Start(Tracks(4).Skip(2).ToList(), 0, "Un altro");
+            Assert.Equal("8 9 7 3", Titles(queue.Upcoming));
+        }
+
+        [Fact]
+        public void Un_simile_portato_tra_i_propri_diventa_uno_dei_propri()
+        {
+            var queue = WithSimilar();
+            queue.Move(new[] { queue.Similar[1] }, queue.UpNext[1]);
+            queue.Move(new[] { queue.Similar[0] }, queue.Similar[0]); // e uno lasciato dov'era no
+            queue.DropSimilar();
+            Assert.Equal("7 6 8 9", Titles(queue.Upcoming));
+        }
+
+        [Fact]
+        public void Annullando_non_si_risente_cio_che_intanto_e_gia_passato()
+        {
+            var queue = new PlayQueue();
+            queue.Start(Tracks(1), 0, "Album");
+            queue.AddSimilar(Tracks(9).Skip(5));
+            var state = queue.Save();
+            queue.Remove(new[] { queue.Similar[3] });
+            queue.Advance(byUser: false);
+            queue.Advance(byUser: false);
+            queue.Undo(state);
+            Assert.Equal(("6", "7 8"), (queue.Current!.Track.Title, Titles(queue.Upcoming)));
+            Assert.Equal("5", queue.Back()!.Track.Title);
+            Assert.Equal("6 7 8", Titles(queue.Upcoming)); // i due già sentiti fanno parte della coda, come se non si fosse toccato niente
+
+            queue.Start(Tracks(5), 0, "Album");
+            queue.Enqueue(Tracks(9).Skip(6));
+            state = queue.Save();
+            queue.Remove(new[] { queue.UpNext[2] });
+            queue.Advance(byUser: false);
+            queue.Advance(byUser: false);
+            queue.Undo(state);
+            Assert.Equal(("7", "8 1 2 3 4"), (queue.Current!.Track.Title, Titles(queue.Upcoming))); // il 6 non si risente
+
+            state = queue.Save();
+            queue.Remove(new[] { queue.Rest[3] });
+            queue.JumpTo(queue.Rest[1]); // siamo al 2
+            queue.PlayNext(Tracks(6).Skip(5));
+            queue.Advance(byUser: false);
+            queue.Undo(state);
+            Assert.Equal(("5", "8 3 4"), (queue.Current!.Track.Title, Titles(queue.Upcoming))); // l'album prosegue da dove era arrivato
+        }
+
+        [Fact]
+        public void Se_si_ripete_dopo_l_ultimo_si_sa_che_viene_il_primo()
+        {
+            var queue = new PlayQueue { Repeat = RepeatMode.All };
+            queue.Start(Tracks(3), 2, "Album");
+            var next = queue.Peek()!;
+            Assert.Equal(("2", "1"), (queue.Around(next).Before!.Track.Title, queue.Around(next).After!.Track.Title));
+            Assert.Equal("0 1 2", Titles(queue.Ahead));
+            Assert.Empty(queue.Upcoming); // chi guarda la coda vede solo questo giro
+        }
+
+        [Fact]
+        public void Un_brano_simile_illeggibile_si_salta_senza_rinunciare_agli_altri()
+        {
+            var queue = new PlayQueue();
+            queue.Start(Tracks(1), 0, "Album");
+            queue.AddSimilar(Tracks(6).Skip(5));
+            queue.Drop(queue.Similar[0]);
+            Assert.True(queue.WantsSimilar);
+        }
+
+        [Fact]
         public void Una_coda_vuota_non_fa_nulla()
         {
             var queue = new PlayQueue { Shuffle = true, Repeat = RepeatMode.All };
@@ -335,6 +483,8 @@ namespace Moosek.Tests
             _ui.Until(() => player.Engine.Now.Playing, "avvio");
             _ui.Until(() => player.Position.TotalMilliseconds > milliseconds, "attesa");
             player.PlayNext(new[] { T("variabile.flac", "C") });
+            _ui.Until(() => player.Engine.IsSettled, "motore in pari");
+            late |= player.Current!.Title != "A" || player.Position.TotalMilliseconds > 650; // a computer occupato il momento giusto può essere già passato
             _ui.Until(() => player.Current!.Title != "A", "brano dopo", 8); // B dura quindici secondi
             Assert.Equal("C", player.Current!.Title);
             _ui.Until(() => ReferenceEquals(player.Engine.Now.Token, player.Queue.Current) && player.Position.TotalMilliseconds > 100, "si sente C");
@@ -472,6 +622,24 @@ namespace Moosek.Tests
             var back = Reopen(queue, tracks);
             Assert.Equal("4", back.Current!.Track.Title);
             Assert.Equal(new[] { "1", "2", "0", "1", "2" }, Enumerable.Range(0, 5).Select(_ => back.Advance(true)!.Track.Title).ToList());
+        }
+
+        [Fact]
+        public void Riaprendo_i_simili_si_scelgono_di_nuovo_ma_i_propri_ci_sono_ancora()
+        {
+            var tracks = Enumerable.Range(0, 9).Select(i => new Track($@"C:\M\{i}.mp3") { Title = i.ToString() }).ToList();
+            var queue = new PlayQueue();
+            queue.Start(tracks.Take(1).ToList(), 0, "Album");
+            queue.AddSimilar(tracks.Skip(5).Take(2));
+            queue.Enqueue(tracks.Skip(7));
+            queue.Move(new[] { queue.UpNext[0] }, null);
+            var back = Reopen(queue, tracks);
+            Assert.Equal(new[] { "8", "7" }, back.Upcoming.Select(i => i.Track.Title));
+            Assert.False(back.Ends);
+
+            queue.Clear(); // dopo questo brano si voleva il silenzio, e lo si vuole ancora
+            Assert.True(Reopen(queue, tracks).Ends);
+            Assert.False(Reopen(queue, tracks).WantsSimilar);
         }
 
         [Fact]

@@ -69,9 +69,11 @@ namespace Moosek.Audio
     {
         [FieldOffset(0)] public short Type;
         [FieldOffset(8)] public long Long;
+        [FieldOffset(8)] public IntPtr Pointer;
 
         public const short VtI8 = 20;
         public const short VtUI8 = 21;
+        public const short VtText = 31;
     }
 
     [ComImport, Guid("2cd2d921-c447-44a7-a13c-4adabfc247e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

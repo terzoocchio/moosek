@@ -4,12 +4,15 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using Moosek.Audio;
 using Moosek.Library;
+using Moosek.Playback;
 using Track = Moosek.Library.Track;
 
 namespace Moosek.UI
 {
-    /// <summary>I menu del tasto destro. Le voci cambiano con ciò che si è scelto, l'ordine no.</summary>
+    /// <summary>I menu del tasto destro, e quello delle opzioni di ascolto. Le voci cambiano con ciò che si è scelto, l'ordine no.</summary>
     internal static class Menus
     {
         public static ContextMenu ForTracks(Shell shell, IReadOnlyList<Track> tracks, Action play, string? removeLabel, Action remove)
@@ -61,6 +64,104 @@ namespace Moosek.UI
             return menu;
         }
 
+        /// <summary>Una playlist che si compila da sola: si ascolta, e se piace così com'è se ne fa una copia.</summary>
+        public static ContextMenu ForAutomatic(Shell shell, Playlist playlist, IReadOnlyList<Track> tracks)
+        {
+            var menu = new ContextMenu();
+            bool any = tracks.Count > 0;
+            menu.Items.Add(Item("Riproduci", "Play", () => shell.PlayInOrder(tracks, playlist.Name), enabled: any));
+            menu.Items.Add(Item("Riproduci a caso", "Shuffle", () => shell.PlayShuffled(tracks, playlist.Name), enabled: any));
+            menu.Items.Add(Item("Aggiungi alla coda", "Queue", () => shell.Enqueue(tracks), enabled: any));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Nuova playlist con questi brani", "Plus", () => shell.NewPlaylist(tracks), enabled: any));
+            return menu;
+        }
+
+        // ---- Opzioni di ascolto
+
+        /// <summary>Quando fermarsi, dove si sente, e le due cose che Moosek fa da solo.</summary>
+        public static ContextMenu ForListening(Shell shell)
+        {
+            var menu = new ContextMenu();
+            var stop = Item(shell.Core.Sleep.IsOn ? WhenItStops(shell) : "Ferma la musica", "Moon", null);
+            StopPoints(stop, shell);
+            menu.Items.Add(stop);
+            var output = Item("Uscita audio", "VolumeHigh", null);
+            Outputs(output, shell);
+            menu.Items.Add(output);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Toggle("Volume uniforme", shell.Settings.EvenVolume, shell.SetEvenVolume));
+            menu.Items.Add(Toggle("Continua con brani simili", shell.Settings.KeepPlaying, shell.SetKeepPlaying));
+            return menu;
+        }
+
+        /// <summary>Solo l'uscita audio, per le impostazioni.</summary>
+        public static ContextMenu ForOutputs(Shell shell)
+        {
+            var menu = new ContextMenu();
+            Outputs(menu, shell);
+            return menu;
+        }
+
+        /// <summary>"Si ferma tra 23 minuti".</summary>
+        public static string WhenItStops(Shell shell)
+        {
+            int minutes = shell.Core.Sleep.MinutesLeft;
+            return "Si ferma " + (minutes == 1 ? "tra un minuto" : minutes > 1 ? "tra " + minutes + " minuti" : shell.Player.StopAt == StopPoint.AlbumEnd ? "a fine album" : "a fine brano");
+        }
+
+        private static void StopPoints(ItemsControl menu, Shell shell)
+        {
+            var sleep = shell.Core.Sleep;
+            var player = shell.Player;
+            if (sleep.IsOn)
+            {
+                menu.Items.Add(Item("Non fermarla", "Close", sleep.Cancel));
+                menu.Items.Add(new Separator());
+            }
+            foreach (int minutes in new[] { 15, 30, 45, 60 }) menu.Items.Add(Item(minutes == 60 ? "Tra un'ora" : "Tra " + minutes + " minuti", null, () => sleep.Start(TimeSpan.FromMinutes(minutes))));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Choice("A fine brano", "", player.StopAt == StopPoint.TrackEnd, () => sleep.StopAt(StopPoint.TrackEnd)));
+            // "A fine album" ha senso solo se dopo questo brano ce n'è un altro dello stesso album.
+            var album = player.Current?.AlbumGroup;
+            if (album != null && player.Queue.Repeat != RepeatMode.One && player.Queue.Peek()?.Track.AlbumGroup == album || player.StopAt == StopPoint.AlbumEnd)
+                menu.Items.Add(Choice("A fine album", "", player.StopAt == StopPoint.AlbumEnd, () => sleep.StopAt(StopPoint.AlbumEnd)));
+        }
+
+        private static void Outputs(ItemsControl menu, Shell shell)
+        {
+            string chosen = shell.Settings.Output;
+            var devices = AudioDevices.List();
+            menu.Items.Add(Choice("Quella di Windows", "", chosen.Length == 0, () => shell.SetOutput(null)));
+            if (devices.Count > 0 || chosen.Length > 0) menu.Items.Add(new Separator());
+            foreach (var device in devices)
+            {
+                var (kind, model) = Name(device.Name);
+                menu.Items.Add(Choice(kind, model, chosen == device.Id, () => shell.SetOutput(device)));
+            }
+            if (chosen.Length == 0 || devices.Exists(d => d.Id == chosen)) return;
+            var gone = Choice(Name(shell.Settings.OutputName).Kind, "scollegata", true, () => { }); // appena si ricollega, la musica torna lì
+            gone.IsEnabled = false;
+            menu.Items.Add(gone);
+        }
+
+        /// <summary>Windows chiama un'uscita "Cuffie (Sony WH-1000XM4)": prima che cos'è, poi il modello.</summary>
+        internal static (string Kind, string Model) Name(string output)
+        {
+            int open = output.IndexOf(" (", StringComparison.Ordinal);
+            return open > 0 && output.EndsWith(")", StringComparison.Ordinal) ? (output.Substring(0, open), output.Substring(open + 2, output.Length - open - 3)) : (output, "");
+        }
+
+        private static MenuItem Choice(string text, string detail, bool chosen, Action run)
+        {
+            var item = Item(text, chosen ? "Check" : null, run, detail: detail);
+            item.IsCheckable = true; // lo si vede dal segno; così lo sa anche chi si fa leggere lo schermo
+            item.IsChecked = chosen;
+            return item;
+        }
+
+        private static MenuItem Toggle(string text, bool on, Action<bool> set) => Choice(text, "", on, () => set(!on));
+
         private static void Listening(ItemsControl menu, Shell shell, IReadOnlyList<Track> tracks, Action play)
         {
             menu.Items.Add(Item("Riproduci", "Play", play, "Invio"));
@@ -80,11 +181,19 @@ namespace Moosek.UI
             menu.Items.Add(Item("Cerca dati online", "Cloud", () => shell.Edit(tracks, search: true)));
         }
 
-        public static MenuItem Item(string text, string? icon, Action? run, string keys = "", bool enabled = true)
+        public static MenuItem Item(string text, string? icon, Action? run, string keys = "", bool enabled = true, string detail = "")
         {
             // Il testo va in un TextBlock: come stringa, un "_" nel nome di una playlist diventerebbe una scorciatoia.
-            var item = new MenuItem { Header = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 }, InputGestureText = keys, IsEnabled = enabled };
-            System.Windows.Automation.AutomationProperties.SetName(item, text);
+            var label = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 };
+            if (detail.Length > 0)
+            {
+                var small = new Run("  " + detail) { FontSize = 12.5 };
+                small.SetResourceReference(TextElement.ForegroundProperty, "Dim");
+                label.Inlines.Add(small);
+                label.MaxWidth = 400;
+            }
+            var item = new MenuItem { Header = label, InputGestureText = keys, IsEnabled = enabled };
+            System.Windows.Automation.AutomationProperties.SetName(item, detail.Length > 0 ? text + ", " + detail : text);
             if (icon != null) item.Icon = Icon.Named(icon, 16);
             if (run != null) item.Click += (s, e) => { if (ReferenceEquals(e.OriginalSource, item)) run(); };
             return item;

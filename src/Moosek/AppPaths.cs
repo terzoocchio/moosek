@@ -15,6 +15,7 @@ namespace Moosek
         public static string Session => Path.Combine(_data, "sessione.json");
         public static string Overrides => Path.Combine(_data, "modifiche.json");
         public static string Playlists => Path.Combine(_data, "Playlist");
+        public static string Listening => Path.Combine(_data, "ascolti.txt");
         public static string Cache => _cache;
         public static string Index => Path.Combine(_cache, "libreria.bin");
         public static string Covers => Path.Combine(_cache, "copertine");
@@ -47,8 +48,8 @@ namespace Moosek
         /// <summary>Toglie ciò che si può ricostruire. Se nella cartella c'è altro, resta.</summary>
         public static void DeleteCache() => Delete(_cache, Index, Covers, Lyrics, Waveforms, Log, Licenses, StartProfile);
 
-        /// <summary>Toglie playlist e impostazioni.</summary>
-        public static void DeleteData() => Delete(_data, Settings, Session, Overrides, Playlists);
+        /// <summary>Toglie playlist, ascolti e impostazioni.</summary>
+        public static void DeleteData() => Delete(_data, Settings, Session, Overrides, Playlists, Listening);
 
         private static void Delete(string folder, params string[] items)
         {

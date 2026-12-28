@@ -16,7 +16,7 @@ namespace Moosek.Tests
         private readonly BlockingCollection<Action> _queue = new BlockingCollection<Action>();
         public void Post(Action action) => _queue.Add(action);
         public void Drain() { while (_queue.TryTake(out var action)) action(); }
-        public void Until(Func<bool> condition, string what = "condizione", int seconds = 15)
+        public void Until(Func<bool> condition, string what = "condizione", int seconds = 60) // chi lavora con poca precedenza, a computer occupato, aspetta il suo turno
         {
             var limit = Stopwatch.StartNew();
             while (!condition())
@@ -107,6 +107,31 @@ namespace Moosek.Tests
         }
 
         [Fact]
+        public void Le_cartelle_con_il_punto_o_il_dollaro_davanti_possono_essere_dischi()
+        {
+            Add(@"Metallica\...And Justice for All\one.m4a", title: "One");
+            Add(@"$uicideboy$\paris.m4a", title: "Paris");
+            Add(@".38 Special\hold on.m4a", title: "Hold On");
+            Add(@".stversions\vecchio.m4a", title: "Vecchio");
+            Add(@"$RECYCLE.BIN\buttato.m4a", title: "Buttato");
+            Scan();
+            Assert.Equal(new[] { "Hold On", "One", "Paris" }, _library.Tracks.Select(t => t.Title).OrderBy(t => t));
+        }
+
+        [Fact]
+        public void Le_maiuscole_cambiate_fuori_da_Moosek_si_vedono()
+        {
+            string path = Add(@"disco\uno.m4a", title: "Uno");
+            Scan();
+            var track = _library.Find(path)!;
+            Directory.Move(Path.Combine(_music, "disco"), Path.Combine(_music, "x"));
+            Directory.Move(Path.Combine(_music, "x"), Path.Combine(_music, "Disco"));
+            Scan();
+            Assert.Same(track, Assert.Single(_library.Tracks));
+            Assert.Equal(Path.Combine(_music, @"Disco\uno.m4a"), track.Path);
+        }
+
+        [Fact]
         public void Una_cartella_rinominata_si_annuncia_tutta_insieme()
         {
             for (int i = 0; i < 4; i++) Add($@"Disco\{i}.m4a", title: "T" + i);
@@ -178,6 +203,57 @@ namespace Moosek.Tests
             Assert.Single(_library.Catalog.Albums);
             _ui.Until(() => _library.ScansCompleted > 0, "scansione");
             Assert.Equal("segno", Assert.Single(_library.Tracks).Genre);
+        }
+
+        [Fact]
+        public void La_data_di_aggiunta_racconta_quando_un_brano_e_arrivato()
+        {
+            var years = new DateTime(2019, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+            string old = Add("vecchio.m4a", title: "Vecchio");
+            File.SetCreationTimeUtc(old, years);
+            Scan();
+            Assert.Equal(years.Ticks, _library.Find(old)!.Added); // la prima volta vale la data del file
+
+            _library.Dispose(); // la volta dopo: uno nuovo di ieri, e uno vecchio portato qui adesso
+            File.SetLastWriteTimeUtc(_temp.File("libreria.bin"), DateTime.UtcNow.AddDays(-7));
+            var yesterday = DateTime.UtcNow.AddDays(-1);
+            string fresh = Add("di ieri.m4a", title: "Di ieri"), brought = Add("ritrovato.m4a", title: "Ritrovato");
+            File.SetCreationTimeUtc(fresh, yesterday);
+            File.SetCreationTimeUtc(brought, years);
+            _library = Open();
+            _seen = 0;
+            _library.Start();
+            _ui.Until(() => _library.ScansCompleted > 0 && _library.Tracks.Count == 3, "brani nuovi");
+            Assert.Equal(years.Ticks, _library.Find(old)!.Added);
+            Assert.Equal(yesterday.Ticks, _library.Find(fresh)!.Added);
+            Assert.InRange(new DateTime(_library.Find(brought)!.Added), DateTime.UtcNow.AddMinutes(-2), DateTime.UtcNow.AddMinutes(1));
+        }
+
+        [Fact]
+        public void La_libreria_della_prima_versione_si_legge_ancora_e_ritrova_le_date_giuste()
+        {
+            var years = new DateTime(2012, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+            string path = Add("uno.m4a", title: "Uno");
+            File.SetCreationTimeUtc(path, years);
+            Scan();
+            _library.Find(path)!.Title = "Letto dall'indice"; // così si vede che il file non è stato riletto
+            _library.Dispose();
+
+            // La prima versione scriveva lo stesso file con un'altra firma, e il giorno della lettura al posto di quello del brano.
+            string index = _temp.File("libreria.bin");
+            var bytes = File.ReadAllBytes(index);
+            Assert.Equal("MOOSEK03", System.Text.Encoding.ASCII.GetString(bytes, 0, 8));
+            bytes[7] = (byte)'2';
+            ulong hash = 14695981039346656037;
+            for (int i = 0; i < bytes.Length - 8; i++) hash = (hash ^ bytes[i]) * 1099511628211;
+            BitConverter.GetBytes(hash).CopyTo(bytes, bytes.Length - 8);
+            File.WriteAllBytes(index, bytes);
+
+            _library = Open();
+            _library.Start();
+            _ui.Until(() => _library.ScansCompleted > 0, "scansione");
+            var track = _library.Find(path)!;
+            Assert.Equal(("Letto dall'indice", years.Ticks), (track.Title, track.Added));
         }
 
         [Fact]

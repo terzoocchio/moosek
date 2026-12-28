@@ -42,6 +42,7 @@ namespace Moosek.UI
                     case Key.D2: case Key.NumPad2: Open("album"); return true;
                     case Key.D3: case Key.NumPad3: Open("artisti"); return true;
                     case Key.D4: case Key.NumPad4: Open("playlist"); return true;
+                    case Key.D5: case Key.NumPad5: if (_core.Library.Tracks.Count > 0) Open("sistemare"); return true;
                 }
             if (with != ModifierKeys.None) return false;
             if (key == Key.F1) { OpenSheet(new SettingsSheet(_shell, toShortcuts: true)); return true; }

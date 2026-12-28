@@ -13,16 +13,22 @@ namespace Moosek.Tests
         /// I millisecondi di processore del tentativo più veloce, contati in cicli di questo thread: si misura quanto lavora il
         /// codice, non quanto è occupato il computer.
         /// </summary>
-        public static double Best(int times, System.Action work)
+        /// <param name="times">Quante volte provare.</param>
+        /// <param name="enough">Il limite da rispettare. Se non ci si sta si riprova per mezzo minuto: un altro programma può rallentare il computer, mai farlo andare più in fretta.</param>
+        /// <param name="work">Ciò che si misura.</param>
+        public static double Best(int times, double enough, System.Action work)
         {
-            double mhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 2000));
-            return Enumerable.Range(0, times).Min(_ =>
+            double mhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 2000)), best = double.MaxValue;
+            var patience = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < times || best >= enough && patience.Elapsed.TotalSeconds < 30; i++)
             {
+                if (i >= times) System.Threading.Thread.Sleep(100);
                 QueryThreadCycleTime(GetCurrentThread(), out ulong before);
                 work();
                 QueryThreadCycleTime(GetCurrentThread(), out ulong after);
-                return (after - before) / mhz / 1000;
-            });
+                best = Math.Min(best, (after - before) / mhz / 1000);
+            }
+            return best;
         }
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
@@ -105,6 +111,15 @@ namespace Moosek.Tests
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "moosek-prova-" + Guid.NewGuid().ToString("N"));
         public TempFolder() => Directory.CreateDirectory(Path);
         public string File(string name) => System.IO.Path.Combine(Path, name);
+
+        /// <summary>Ciò che un'altra volta è rimasto in giro perché le prove erano già finite.</summary>
+        static TempFolder()
+        {
+            foreach (var old in new DirectoryInfo(System.IO.Path.GetTempPath()).GetDirectories("moosek-prova-*").Where(d => d.LastWriteTimeUtc < DateTime.UtcNow.AddMinutes(-10)))
+                try { old.Delete(true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+        }
 
         public void Dispose()
         {

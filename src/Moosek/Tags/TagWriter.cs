@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using TagLib;
 using File = System.IO.File;
@@ -41,9 +40,9 @@ namespace Moosek.Tags
                 using (var target = new FileStream(temp, FileMode.Create))
                     source.CopyTo(target, 1 << 20);
 
-                var before = Shape.Of(path, path);
+                var before = new AudioShape(path); // ciò che una modifica alle etichette non deve cambiare
                 Apply(temp, path, edit);
-                if (!before.SameAudioAs(Shape.Of(temp, path)))
+                if (!before.SameAudioAs(new AudioShape(temp, path)))
                     throw new TagWriteException("La copia modificata non corrisponde all'originale." + Unchanged);
                 Flush(temp);
                 Swap(temp, path, whileReleased, ref keep);
@@ -115,75 +114,6 @@ namespace Moosek.Tags
         private static string? OrNull(string text) => text.Length == 0 ? null : text;
         private static string[] One(string text) => text.Length == 0 ? new string[0] : new[] { text };
 
-        /// <summary>Ciò che una modifica alle etichette non deve cambiare.</summary>
-        private struct Shape
-        {
-            private double _seconds;
-            private int _rate, _channels;
-            private string _path;
-            private long _start, _end;
-
-            public static Shape Of(string path, string original)
-            {
-                using var file = TagFormat.Open(path, original, lazyPictures: true);
-                // La posizione dell'audio è affidabile solo dove le etichette stanno prima o dopo, non in mezzo.
-                bool contiguous = file is TagLib.NonContainer.File || file is TagLib.Mpeg4.File;
-                var shape = new Shape
-                {
-                    _path = path, _seconds = file.Properties?.Duration.TotalSeconds ?? 0, _rate = file.Properties?.AudioSampleRate ?? 0, _channels = file.Properties?.AudioChannels ?? 0,
-                    _start = contiguous ? file.InvariantStartPosition : 0, _end = contiguous ? file.InvariantEndPosition : 0
-                };
-                if (file is TagLib.Flac.File) shape._start = AfterFlacMetadata(path, shape._start);
-                return shape;
-            }
-
-            /// <summary>Nei FLAC le etichette sono blocchi in testa al flusso: l'audio comincia dopo l'ultimo.</summary>
-            private static long AfterFlacMetadata(string path, long start)
-            {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                file.Position = start + 4; // "fLaC"
-                var head = new byte[4];
-                do
-                {
-                    if (!Fill(file, head, 4)) return start;
-                    file.Position += head[1] << 16 | head[2] << 8 | head[3];
-                } while ((head[0] & 0x80) == 0);
-                return file.Position;
-            }
-
-            public bool SameAudioAs(Shape other)
-            {
-                if (Math.Abs(_seconds - other._seconds) > 0.05 || _rate != other._rate || _channels != other._channels) return false;
-                long length = _end - _start;
-                if (length <= 0) return true;
-                if (length != other._end - other._start) return false;
-                using var a = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var b = new FileStream(other._path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                a.Position = _start;
-                b.Position = other._start;
-                byte[] x = new byte[1 << 18], y = new byte[1 << 18];
-                while (length > 0)
-                {
-                    int want = (int)Math.Min(length, x.Length);
-                    if (!Fill(a, x, want) || !Fill(b, y, want)) return false;
-                    if (memcmp(x, y, (UIntPtr)want) != 0) return false;
-                    length -= want;
-                }
-                return true;
-            }
-
-            private static bool Fill(Stream stream, byte[] buffer, int count)
-            {
-                for (int done = 0; done < count;)
-                {
-                    int n = stream.Read(buffer, done, count - done);
-                    if (n == 0) return false;
-                    done += n;
-                }
-                return true;
-            }
-        }
-
         private static void Flush(string path)
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
@@ -245,8 +175,5 @@ namespace Moosek.Tags
                 default: return e.Message;
             }
         }
-
-        [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)]
-        private static extern int memcmp(byte[] a, byte[] b, UIntPtr count);
     }
 }

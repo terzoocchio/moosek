@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace Moosek.Audio
@@ -8,6 +10,8 @@ namespace Moosek.Audio
     {
         int SampleRate { get; }
         int BufferFrames { get; }
+        /// <summary>Come la chiama Windows.</summary>
+        string DeviceId { get; }
         /// <summary>Campioni consegnati ma non ancora ascoltati.</summary>
         int QueuedFrames { get; }
         void Write(float[] stereo, int frames);
@@ -26,8 +30,8 @@ namespace Moosek.Audio
     }
 
     /// <summary>
-    /// Uscita sul dispositivo predefinito, in condivisione con gli altri programmi. Il buffer lungo permette al motore
-    /// di svegliarsi poche volte al secondo; volume e pausa agiscono a valle, quindi restano immediati.
+    /// Uscita in condivisione con gli altri programmi. Il buffer lungo permette al motore di svegliarsi poche volte al
+    /// secondo; volume e pausa agiscono a valle, quindi restano immediati.
     /// </summary>
     internal sealed class WasapiOutput : IAudioOutput
     {
@@ -44,14 +48,21 @@ namespace Moosek.Audio
         public int BufferFrames { get; }
         public string DeviceId { get; }
 
-        public WasapiOutput(int sampleRate)
+        /// <param name="sampleRate">La frequenza dei campioni che arriveranno.</param>
+        /// <param name="chosen">L'uscita scelta. Se è vuota o non è collegata, quella predefinita di Windows.</param>
+        public WasapiOutput(int sampleRate, string chosen)
         {
             SampleRate = sampleRate;
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
             IMMDevice? device = null;
             try
             {
-                Check(enumerator.GetDefaultAudioEndpoint(0, 1, out device));
+                if (chosen.Length > 0 && enumerator.GetDevice(chosen, out device) >= 0 && (device.GetState(out int state) < 0 || state != AudioDevices.Active))
+                {
+                    MediaFoundation.Release(device);
+                    device = null;
+                }
+                if (device == null) Check(enumerator.GetDefaultAudioEndpoint(0, 1, out device));
                 Check(device.GetId(out string id));
                 DeviceId = id;
                 var clientId = typeof(IAudioClient).GUID;
@@ -122,24 +133,81 @@ namespace Moosek.Audio
         }
     }
 
-    /// <summary>Avvisa quando cambia l'uscita predefinita o quando un dispositivo sparisce. Le chiamate arrivano da thread di sistema.</summary>
+    /// <summary>Un'uscita audio del computer: gli altoparlanti, un paio di cuffie, un DAC.</summary>
+    internal sealed class AudioDevice
+    {
+        public string Id { get; }
+        /// <summary>Il nome che si legge anche nelle impostazioni di Windows.</summary>
+        public string Name { get; }
+        public AudioDevice(string id, string name) { Id = id; Name = name; }
+    }
+
+    internal static class AudioDevices
+    {
+        public const int Active = 1;
+        private static readonly PropertyKey FriendlyName = new PropertyKey { Format = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), Id = 14 };
+
+        /// <summary>Le uscite collegate in questo momento, in ordine di nome.</summary>
+        public static List<AudioDevice> List()
+        {
+            var found = new List<AudioDevice>();
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            IMMDeviceCollection? devices = null;
+            try
+            {
+                if (enumerator.EnumAudioEndpoints(0, Active, out devices) < 0 || devices.GetCount(out int count) < 0) return found;
+                for (int i = 0; i < count; i++)
+                {
+                    if (devices.Item(i, out var device) < 0) continue;
+                    if (device.GetId(out string id) >= 0) found.Add(new AudioDevice(id, NameOf(device)));
+                    MediaFoundation.Release(device);
+                }
+            }
+            finally
+            {
+                MediaFoundation.Release(devices);
+                MediaFoundation.Release(enumerator);
+            }
+            return found.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        private static string NameOf(IMMDevice device)
+        {
+            if (device.OpenPropertyStore(0, out var properties) < 0) return "Uscita audio";
+            var key = FriendlyName;
+            string? name = null;
+            if (properties.GetValue(ref key, out var value) >= 0)
+            {
+                if (value.Type == PropVariant.VtText) name = Marshal.PtrToStringUni(value.Pointer);
+                PropVariantClear(ref value);
+            }
+            MediaFoundation.Release(properties);
+            return string.IsNullOrWhiteSpace(name) ? "Uscita audio" : name!;
+        }
+
+        [DllImport("ole32.dll", ExactSpelling = true)] private static extern int PropVariantClear(ref PropVariant value);
+    }
+
+    /// <summary>Avvisa quando cambia l'uscita predefinita o quando un dispositivo si collega o sparisce. Le chiamate arrivano da thread di sistema.</summary>
     internal sealed class AudioDeviceWatcher : IMMNotificationClient, IDisposable
     {
         private readonly IMMDeviceEnumerator _enumerator;
         private readonly Action<string> _defaultChanged;
-        private readonly Action<string> _removed;
+        private readonly Action<string, bool> _changed;
 
-        public AudioDeviceWatcher(Action<string> defaultChanged, Action<string> removed)
+        /// <param name="defaultChanged">La nuova uscita predefinita.</param>
+        /// <param name="changed">Un'uscita, e se adesso si può usare.</param>
+        public AudioDeviceWatcher(Action<string> defaultChanged, Action<string, bool> changed)
         {
             _defaultChanged = defaultChanged;
-            _removed = removed;
+            _changed = changed;
             _enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
             _enumerator.RegisterEndpointNotificationCallback(this);
         }
 
-        void IMMNotificationClient.OnDeviceStateChanged(string id, int state) { if (state != 1) _removed(id); }
+        void IMMNotificationClient.OnDeviceStateChanged(string id, int state) => _changed(id, state == AudioDevices.Active);
         void IMMNotificationClient.OnDeviceAdded(string id) { }
-        void IMMNotificationClient.OnDeviceRemoved(string id) => _removed(id);
+        void IMMNotificationClient.OnDeviceRemoved(string id) => _changed(id, false);
         void IMMNotificationClient.OnDefaultDeviceChanged(int flow, int role, string? id) { if (flow == 0 && role == 1 && id != null) _defaultChanged(id); }
         void IMMNotificationClient.OnPropertyValueChanged(string id, PropertyKey key) { }
 
@@ -175,9 +243,9 @@ namespace Moosek.Audio
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IMMDeviceEnumerator
     {
-        void EnumAudioEndpoints();
+        [PreserveSig] int EnumAudioEndpoints(int flow, int states, out IMMDeviceCollection devices);
         [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
-        void GetDevice();
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
         [PreserveSig] int RegisterEndpointNotificationCallback(IMMNotificationClient client);
         [PreserveSig] int UnregisterEndpointNotificationCallback(IMMNotificationClient client);
     }
@@ -186,8 +254,23 @@ namespace Moosek.Audio
     internal interface IMMDevice
     {
         [PreserveSig] int Activate([In] ref Guid id, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object instance);
-        void OpenPropertyStore();
+        [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore properties);
         [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetState(out int state);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int Item(int index, out IMMDevice device);
+    }
+
+    [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IPropertyStore
+    {
+        void GetCount(); void GetAt();
+        [PreserveSig] int GetValue([In] ref PropertyKey key, out PropVariant value);
     }
 
     [ComImport, Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

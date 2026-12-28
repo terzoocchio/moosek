@@ -14,7 +14,7 @@ namespace Moosek.Playback
         private readonly List<string> _manual, _order;
         private readonly List<int> _places;
         private readonly int _at;
-        private readonly bool _aside;
+        private readonly bool _aside, _ends;
         private readonly TimeSpan _position;
 
         private Session(Json data)
@@ -24,6 +24,7 @@ namespace Moosek.Playback
             _places = data["originale"].Items.Select(i => (int)Math.Max(0, Math.Min(int.MaxValue, i.Number))).ToList();
             _at = (int)Math.Max(-1, Math.Min(_order.Count - 1, data["posto"].Number));
             _aside = data["aParte"].True;
+            _ends = data["finisce"].True;
             _position = TimeSpan.FromSeconds(Math.Max(0, Math.Min(1e6, data["posizione"].Number)));
         }
 
@@ -50,7 +51,8 @@ namespace Moosek.Playback
         {
             var state = queue.Save();
             int from = Math.Max(0, state.At - Before);
-            var near = state.Order.Skip(from).Take(Limit).ToList();
+            // I brani simili si scelgono ogni volta. Se in mezzo c'è qualcosa messo da chi ascolta, torna dopo l'album.
+            var near = state.Order.Concat(state.Similar.Where(i => !i.IsSuggested)).Skip(from).Take(Limit).ToList();
             var data = new Dictionary<string, object?>
             {
                 ["da"] = state.ContextName,
@@ -60,7 +62,8 @@ namespace Moosek.Playback
                 ["ordine"] = near.Select(i => i.Track.Path),
                 ["posto"] = state.At - from,
                 // Il brano in ascolto non è quello a cui è arrivato l'album: l'aveva aggiunto l'utente, o ci è tornato indietro.
-                ["aParte"] = state.At < 0 || state.At >= state.Order.Count || state.Order[state.At] != state.Current
+                ["aParte"] = state.At < 0 || state.At >= state.Order.Count || state.Order[state.At] != state.Current,
+                ["finisce"] = state.Ends
             };
             if (queue.Shuffle) // per ritrovare l'ordine dell'album quando si toglierà il casuale
             {
@@ -89,7 +92,7 @@ namespace Moosek.Playback
             }
             queue.Restore(new PlayQueue.State
             {
-                ContextName = _context, Current = now ?? new QueueItem(current, true), At = at,
+                ContextName = _context, Current = now ?? new QueueItem(current, true), At = at, Ends = _ends,
                 Manual = _manual.Select(find).Where(t => t != null).Select(t => new QueueItem(t!, true)).ToList(),
                 Order = context.Select(c => c.Item).ToList(), Source = context.OrderBy(c => c.Place).Select(c => c.Item).ToList()
             });

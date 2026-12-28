@@ -275,12 +275,12 @@ namespace Moosek.Tests
             await Until(() => Crate.FixTab.IsVisible, "la sezione compare se serve");
             Crate.Select("sistemare");
             await Settle();
-            var row = Field<List<FixRow>>(Crate.Page, "_shown").Single();
+            var row = (GapRow)Fix.Shown.Single();
             Click(Crate, "Cerca online");
-            await Until(() => row.State == FixState.Safe && TextOf(Field<Button>(Crate.Page, "_apply")) == "Applica 1", "proposta già spuntata");
-            Assert.Equal(("Bohemian Rhapsody", "Queen, album Greatest Hits, 1981"), (row.ProposalTitle, row.ProposalDetail));
+            await Until(() => row.State == FixState.Safe && TextOf(Field<Button>(Fix, "_apply")) == "Applica 1", "proposta già spuntata");
+            Assert.Equal(("Bohemian Rhapsody", "Queen, album Greatest Hits, 1981"), (row.NewTitle, row.NewDetail));
 
-            var list = Field<ListBox>(Crate.Page, "_list");
+            var list = Field<ListBox>(Fix, "_list");
             list.SelectedIndex = 0;
             var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
             item.Focus();
@@ -292,8 +292,8 @@ namespace Moosek.Tests
 
             await Shell.Save(new[] { (row.Item.Track, new TagEdit { Title = "Il mio titolo", Year = 2020 }) });
             await Settle();
-            Assert.Same(row, Field<List<FixRow>>(Crate.Page, "_shown").Single());
-            Assert.Equal(("Greatest Hits", "Queen"), (row.ProposalTitle, row.ProposalDetail)); // titolo e anno non sono più affar suo
+            Assert.Same(row, Fix.Shown.Single());
+            Assert.Equal(("Greatest Hits", "Queen"), (row.NewTitle, row.NewDetail)); // titolo e anno non sono più affar suo
             Click(Crate, "Applica 1");
             await Until(() => Notice == "Un brano sistemato" || Notice == "1 brano sistemato", "scrittura");
             var saved = new Track(path);

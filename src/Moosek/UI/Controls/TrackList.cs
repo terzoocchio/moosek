@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Moosek.Library;
 using Track = Moosek.Library.Track;
 
@@ -50,6 +51,7 @@ namespace Moosek.UI
 
         private readonly Shell _shell;
         private ScrollViewer? _scroll;
+        private double? _going; // lo scorrimento appena chiesto, finché non è quello vero
         private Point _press;
         private RowItem? _pressed;
         private string? _link;
@@ -97,7 +99,7 @@ namespace Moosek.UI
         public void Show(IReadOnlyList<Row> rows, bool fromTop = false)
         {
             var selected = fromTop ? new HashSet<object>() : new HashSet<object>(SelectedItems.OfType<TrackRow>().Select(KeyOf));
-            double offset = fromTop ? 0 : Scroller?.VerticalOffset ?? 0;
+            double offset = fromTop ? 0 : _going ?? Scroller?.VerticalOffset ?? 0;
             Rows = rows;
             if (rows.Count > 0 && rows[0] is HeadingRow heading) heading.IsFirst = true;
             IsFilling = true;
@@ -108,6 +110,9 @@ namespace Moosek.UI
                 Scroller?.ScrollToVerticalOffset(offset);
             });
             IsFilling = false;
+            // Vale dal prossimo disegno: se le righe cambiano ancora prima di allora, si riparte da qui e non da quello vecchio.
+            _going = offset;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => _going = null));
         }
 
         private static object KeyOf(TrackRow row) => (object?)row.Queued ?? row.Track;
@@ -118,6 +123,7 @@ namespace Moosek.UI
             var row = Rows.OfType<TrackRow>().FirstOrDefault(r => r.Track == track);
             if (row == null) return false;
             SelectedItem = row;
+            _going = null;
             if (Scroller is ScrollViewer scroll && scroll.ViewportHeight > 0)
             {
                 ScrollIntoView(row);

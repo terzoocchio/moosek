@@ -13,7 +13,9 @@ namespace Moosek.Audio
     {
         public string Path { get; }
         public object Token { get; }
-        public AudioSource(string path, object token) { Path = path; Token = token; }
+        /// <summary>Per quanto moltiplicare i campioni. Si chiede all'ultimo momento, dal thread del motore.</summary>
+        public Func<float>? Level { get; }
+        public AudioSource(string path, object token, Func<float>? level = null) { Path = path; Token = token; Level = level; }
     }
 
     internal enum AudioEventKind
@@ -47,18 +49,24 @@ namespace Moosek.Audio
     internal sealed class AudioEngine : IDisposable
     {
         private const int ChunkFrames = 8192;
+        private const float RelevelSeconds = 1.5f;
         private static readonly TimeSpan PreloadBefore = TimeSpan.FromSeconds(20);
 
         private sealed class Segment
         {
-            public object Token = null!;
-            public string Path = "";
-            public AudioDecoder Decoder = null!;
+            public readonly AudioSource Source;
+            public readonly AudioDecoder Decoder;
             public long StartFrame;      // posizione nel flusso in uscita
             public TimeSpan StartTime;   // posizione nel brano
+            public float Level, Goal;    // il livello adesso, e quello a cui sta andando
+            public float Step;           // di quanto cambia a ogni istante, intanto
+
+            public Segment(AudioSource source, AudioDecoder decoder) { Source = source; Decoder = decoder; Path = source.Path; Level = Goal = source.Level?.Invoke() ?? 1; }
+            public object Token => Source.Token;
+            public string Path;
         }
 
-        private readonly Func<int, IAudioOutput> _createOutput;
+        private readonly Func<int, string, IAudioOutput> _createOutput;
         private readonly ConcurrentQueue<Action> _orders = new ConcurrentQueue<Action>();
         private readonly AutoResetEvent _wake = new AutoResetEvent(false);
         private readonly Thread _thread;
@@ -72,13 +80,14 @@ namespace Moosek.Audio
         private bool _playing;
         private bool _sourceEnded;
         private int _rampFrames;
-        private float _fade = 1;
+        private float _fade = 1, _dim = 1;
         private AudioSource? _next;
         private Task<AudioDecoder>? _nextOpening;
         private int _opening;
 
         private volatile bool _disposed;
         private volatile float _volume = 1;
+        private volatile string _device = "";
         private int _openRequests, _seekRequests;
         private int _asked, _answered; // ordini che avviano o fermano la musica: dati ed eseguiti
 
@@ -93,9 +102,11 @@ namespace Moosek.Audio
         /// <summary>Generato dal thread del motore.</summary>
         public event Action<AudioEvent>? Raised;
 
-        public AudioEngine() : this(rate => new WasapiOutput(rate)) { }
+        public AudioEngine() : this((rate, device) => new WasapiOutput(rate, device)) { }
+        internal AudioEngine(Func<int, IAudioOutput> createOutput) : this((rate, device) => createOutput(rate)) { }
 
-        internal AudioEngine(Func<int, IAudioOutput> createOutput)
+        /// <param name="createOutput">Dalla frequenza e dall'uscita scelta, l'uscita da usare.</param>
+        internal AudioEngine(Func<int, string, IAudioOutput> createOutput)
         {
             _createOutput = createOutput;
             _thread = new Thread(Run) { IsBackground = true, Name = "Moosek audio", Priority = ThreadPriority.AboveNormal };
@@ -128,6 +139,33 @@ namespace Moosek.Audio
             get => _volume;
             set { _volume = Math.Max(0, Math.Min(1, value)); Order(ApplyGain); }
         }
+
+        /// <summary>Un'altra riduzione, oltre al volume, che chi ascolta non ha chiesto: da 1 a 0, quando la musica si spegne da sola.</summary>
+        public void Dim(float part) => Order(() => { _dim = part; ApplyGain(); }); // nell'ordine degli altri comandi: deve tornare a 1 solo a musica ferma
+
+        /// <summary>L'uscita da usare; vuoto per quella predefinita di Windows. Se la musica suona, prosegue di là dallo stesso punto.</summary>
+        public string Device
+        {
+            get => _device;
+            set
+            {
+                if (_device == value) return;
+                _device = value;
+                Order(MoveOutput);
+            }
+        }
+
+        /// <summary>I livelli possono essere cambiati: si richiedono, e ciò che suona ci arriva con dolcezza.</summary>
+        public void Relevel() => Order(() =>
+        {
+            foreach (var segment in _segments)
+            {
+                float goal = segment.Source.Level?.Invoke() ?? 1;
+                if (Math.Abs(goal - segment.Goal) < 0.001f) continue;
+                segment.Goal = goal;
+                segment.Step = (goal - segment.Level) / (segment.Decoder.SampleRate * RelevelSeconds);
+            }
+        });
 
         /// <returns>Il numero di questa apertura, che accompagna tutti gli avvisi che ne derivano.</returns>
         public int Open(AudioSource source, TimeSpan start, bool play)
@@ -189,7 +227,10 @@ namespace Moosek.Audio
         /// memoria copre l'attesa. L'azione avviene una volta sola, anche se intanto il motore si chiude. Da non chiamare
         /// dal thread dell'interfaccia: aspetta che sia finita.
         /// </summary>
-        public void WhileReleased(string path, Action action)
+        /// <param name="path">Il file.</param>
+        /// <param name="action">Che cosa farne.</param>
+        /// <param name="becomes">Il suo nome dopo l'azione, se cambia.</param>
+        public void WhileReleased(string path, Action action, string? becomes = null)
         {
             int taken = 0;
             bool Take() => Interlocked.Exchange(ref taken, 1) == 0;
@@ -209,6 +250,7 @@ namespace Moosek.Audio
                         _next = next; // si riaprirà al momento giusto
                     }
                     action();
+                    if (becomes != null) Follow(path, becomes);
                     done.SetResult(true);
                 }
                 catch (Exception e) { done.SetException(e); }
@@ -221,6 +263,16 @@ namespace Moosek.Audio
                 return;
             }
             done.Task.GetAwaiter().GetResult();
+        }
+
+        /// <summary>Alcuni file hanno cambiato nome. Quello in ascolto continua, e i prossimi salti lo cercano dove è adesso.</summary>
+        public void Moved(IReadOnlyList<(string From, string To)> moves) => Order(() => { foreach (var (from, to) in moves) Follow(from, to); });
+
+        private void Follow(string path, string becomes)
+        {
+            foreach (var segment in _segments)
+                if (string.Equals(segment.Path, path, StringComparison.OrdinalIgnoreCase)) { segment.Path = becomes; segment.Decoder.Moved(becomes); }
+            if (_next != null && string.Equals(_next.Path, path, StringComparison.OrdinalIgnoreCase)) _next = new AudioSource(becomes, _next.Token, _next.Level);
         }
 
         /// <summary>Un ordine che può avviare o fermare la musica. Quando è eseguito lo dice, anche se non è cambiato niente.</summary>
@@ -299,21 +351,24 @@ namespace Moosek.Audio
                 Raise(AudioEventKind.Failed, source.Token, e);
                 return;
             }
-            Begin(source.Token, source.Path, decoder, start);
+            Begin(new Segment(source, decoder), start);
             Publish();
             Raise(AudioEventKind.TrackStarted, source.Token);
             if (play) PlayNow();
         }
 
-        /// <summary>Riparte da zero con questo decodificatore: svuota l'uscita e la prepara.</summary>
-        private void Begin(object token, string path, AudioDecoder decoder, TimeSpan position)
+        /// <summary>Riparte da zero con questo brano, già portato al punto giusto: svuota l'uscita e la prepara.</summary>
+        private void Begin(Segment segment, TimeSpan position)
         {
+            segment.StartFrame = 0;
+            segment.StartTime = position;
+            segment.Level = segment.Goal;
             _segments.Clear();
-            _segments.Add(new Segment { Token = token, Path = path, Decoder = decoder, StartFrame = 0, StartTime = position });
+            _segments.Add(segment);
             _written = 0;
             _sourceEnded = false;
-            _rampFrames = decoder.SampleRate / 200; // 5 ms: abbastanza per non sentire uno schiocco
-            if (_output != null && _output.SampleRate != decoder.SampleRate) CloseOutput();
+            _rampFrames = segment.Decoder.SampleRate / 200; // 5 ms: abbastanza per non sentire uno schiocco
+            if (_output != null && _output.SampleRate != segment.Decoder.SampleRate) CloseOutput();
             _output?.Clear();
         }
 
@@ -350,7 +405,7 @@ namespace Moosek.Audio
             Detach();
             try { current.Decoder.Seek(position); }
             catch (Exception e) when (IsFileProblem(e)) { Fail(current.Token, e); return; }
-            Begin(current.Token, current.Path, current.Decoder, position);
+            Begin(current, position);
             if (!resume) return;
             EnsureOutput();
             Pump();
@@ -396,6 +451,7 @@ namespace Moosek.Audio
                     continue;
                 }
                 if (_rampFrames > 0) Ramp(frames);
+                if (segment.Level != 1 || segment.Goal != 1) SetLevel(segment, frames);
                 _output.Write(_chunk, frames);
                 _written += frames;
                 free -= frames;
@@ -435,7 +491,7 @@ namespace Moosek.Audio
                 _nextOpening = Task.FromResult(decoder);
                 return false;
             }
-            _segments.Add(new Segment { Token = source!.Token, Path = source.Path, Decoder = decoder, StartFrame = _written });
+            _segments.Add(new Segment(source!, decoder) { StartFrame = _written });
             return true;
         }
 
@@ -468,9 +524,9 @@ namespace Moosek.Audio
                 Raise(AudioEventKind.Finished, last);
                 return;
             }
-            Begin(source!.Token, source.Path, decoder, TimeSpan.Zero);
+            Begin(new Segment(source!, decoder), TimeSpan.Zero);
             Publish();
-            Raise(AudioEventKind.TrackStarted, source.Token);
+            Raise(AudioEventKind.TrackStarted, source!.Token);
             PlayNow();
             Raise(AudioEventKind.StateChanged);
         }
@@ -486,26 +542,37 @@ namespace Moosek.Audio
         private void EnsureOutput()
         {
             if (_output != null) return;
-            _output = _createOutput(_segments[0].Decoder.SampleRate);
+            int rate = _segments[0].Decoder.SampleRate;
+            try { _output = _createOutput(rate, _device); }
+            catch (AudioDeviceException) when (_device.Length > 0) { _output = _createOutput(rate, ""); } // è collegata ma non si apre: di solito un altro programma la tiene per sé
             _fade = 1;
             ApplyGain();
             if (_output is WasapiOutput && _watcher == null)
-                _watcher = new AudioDeviceWatcher(id => Order(() => FollowDefault(id)), id => Order(() => DeviceGone(id)));
+                _watcher = new AudioDeviceWatcher(id => Order(() => DefaultChanged(id)), (id, active) => Order(() => DeviceChanged(id, active)));
         }
 
-        /// <summary>L'utente ha collegato o scelto un'altra uscita: la musica prosegue lì, dallo stesso punto.</summary>
-        private void FollowDefault(string id)
+        /// <summary>L'uscita predefinita di Windows è un'altra. Conta solo se non se ne sta usando una scelta apposta.</summary>
+        private void DefaultChanged(string id)
         {
-            if (!(_output is WasapiOutput current) || current.DeviceId == id) return;
+            if (_output != null && _output.DeviceId != id && _output.DeviceId != _device) MoveOutput();
+        }
+
+        private void DeviceChanged(string id, bool active)
+        {
+            if (_output == null) return;
+            if (!active && _output.DeviceId == id) LoseDevice(); // era quella in uso: meglio il silenzio che la musica improvvisa dagli altoparlanti
+            else if (active && id == _device && _output.DeviceId != id) MoveOutput(); // quella scelta è tornata
+        }
+
+        /// <summary>La musica passa all'uscita giusta per adesso, dallo stesso punto.</summary>
+        private void MoveOutput()
+        {
+            if (_output == null) return;
             bool resume = _playing;
+            if (resume) FadeTo(0, 30); // se quella di prima non c'è già più ci si ferma qui, come quando si scollegano le cuffie
             Rewind();
             if (resume) PlayNow();
-        }
-
-        /// <summary>L'uscita in uso è sparita: meglio il silenzio che la musica improvvisa dagli altoparlanti.</summary>
-        private void DeviceGone(string id)
-        {
-            if (_output is WasapiOutput current && current.DeviceId == id) LoseDevice();
+            Publish();
         }
 
         private void LoseDevice()
@@ -528,7 +595,7 @@ namespace Moosek.Audio
             Detach();
             try { current.Decoder.Seek(now.Position); }
             catch (Exception e) when (IsFileProblem(e)) { Fail(current.Token, e); return; }
-            Begin(current.Token, current.Path, current.Decoder, now.Position);
+            Begin(current, now.Position);
         }
 
         /// <summary>L'uscita si sta per svuotare. Se il prossimo brano ci era già entrato, torna tra quelli da attaccare.</summary>
@@ -539,7 +606,7 @@ namespace Moosek.Audio
             for (int i = 1; i < _segments.Count; i++) _segments[i].Decoder.Dispose();
             _segments.RemoveRange(1, _segments.Count - 1);
             DropNext();
-            _next = new AudioSource(after.Path, after.Token);
+            _next = after.Source;
         }
 
         private void Ramp(int frames)
@@ -551,6 +618,21 @@ namespace Moosek.Audio
                 _chunk[i * 2] *= gain;
                 _chunk[i * 2 + 1] *= gain;
             }
+        }
+
+        /// <summary>Porta i campioni al livello del brano. Qui non c'è il volume: quello agisce sull'uscita, e vale per tutti.</summary>
+        private void SetLevel(Segment segment, int frames)
+        {
+            int at = 0;
+            for (; at < frames && segment.Level != segment.Goal; at++)
+            {
+                segment.Level += segment.Step;
+                if (segment.Step == 0 || segment.Step > 0 == segment.Level >= segment.Goal) segment.Level = segment.Goal;
+                _chunk[at * 2] *= segment.Level;
+                _chunk[at * 2 + 1] *= segment.Level;
+            }
+            float level = segment.Level;
+            for (int i = at * 2; i < frames * 2; i++) _chunk[i] *= level;
         }
 
         private void FadeTo(float target, int milliseconds)
@@ -568,7 +650,7 @@ namespace Moosek.Audio
             ApplyGain();
         }
 
-        private void ApplyGain() => _output?.SetGain(_volume * _volume * _fade);
+        private void ApplyGain() => _output?.SetGain(_volume * _volume * _fade * _dim);
 
         private (object? Token, TimeSpan Position, TimeSpan Duration, long Played) Measure()
         {

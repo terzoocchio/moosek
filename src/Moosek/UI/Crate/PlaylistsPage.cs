@@ -10,7 +10,7 @@ using Moosek.Library;
 
 namespace Moosek.UI
 {
-    /// <summary>Le playlist: quelle di Moosek e quelle trovate nelle cartelle di musica.</summary>
+    /// <summary>Le playlist: quelle che si compilano da sole, quelle create in Moosek e quelle trovate nelle cartelle di musica.</summary>
     internal sealed class PlaylistsPage : IPage
     {
         private readonly Shell _shell;
@@ -20,6 +20,7 @@ namespace Moosek.UI
         private readonly TextBlock _detail = Parts.Text("", 14, "Dim"), _empty = Parts.Text("", 15, "Dim");
         private readonly StackPanel _header = new StackPanel { Margin = new Thickness(8, 0, 8, 12) };
         private readonly Button _back, _remove, _first;
+        private readonly WrapPanel _actions;
         private readonly Grid _detailView = new Grid();
         private Playlist? _playlist;
         private string _shownName = "";
@@ -28,19 +29,14 @@ namespace Moosek.UI
         public PlaylistsPage(Shell shell)
         {
             _shell = shell;
-            _tracks = new TrackList(shell, "SongRow")
-            {
-                AllowDrop = true,
-                Removed = rows => Change(rows, (paths, gone) => paths.Where((p, i) => !gone.Contains(i)).ToList(), n => Text.Count(n, "brano tolto", "brani tolti") + " da «" + _playlist!.Name + "»"),
-                Reordered = Move,
-                Received = (tracks, before) => Insert(tracks, before)
-            };
+            _tracks = new TrackList(shell, "SongRow") { AllowDrop = true };
             _back = Parts.Button("IconButton", "Back", null, "Tutte le playlist (Esc)", () => _view!.Leave());
             _back.HorizontalAlignment = HorizontalAlignment.Left;
             _back.Margin = new Thickness(-8, 0, 0, 4);
             _remove = Parts.Button("QuietButton", "Trash", null, "Elimina la playlist", () => shell.RemovePlaylist(_playlist!));
             _detail.Margin = new Thickness(0, 2, 0, 14);
             _detail.TextWrapping = _empty.TextWrapping = TextWrapping.Wrap;
+            _actions = Parts.Actions(shell, () => Playable, _remove);
             _name.SetResourceReference(Control.BackgroundProperty, "Ground");
             System.Windows.Automation.AutomationProperties.SetName(_name, "Nome della playlist");
             _name.LostKeyboardFocus += (s, e) => { if (!_tracks.IsFilling) Rename(); };
@@ -52,7 +48,7 @@ namespace Moosek.UI
             _header.Children.Add(_back);
             _header.Children.Add(_name);
             _header.Children.Add(_detail);
-            _header.Children.Add(Parts.Actions(shell, () => Playable, _remove));
+            _header.Children.Add(_actions);
             _header.Children.Add(_empty);
             _first = Parts.Button("PillButton", "Plus", "Nuova playlist", "", () => shell.NewPlaylist(new Track[0]));
             _first.HorizontalAlignment = HorizontalAlignment.Left;
@@ -64,10 +60,16 @@ namespace Moosek.UI
             list.SelectionChanged += (s, e) => { if (!_filling && list.SelectedItem is Playlist playlist) Show(playlist, fromTop: true); };
             list.KeyDown += (s, e) =>
             {
+                if (_playlist == null || _playlist.IsAutomatic) return;
                 if (e.Key == Key.F2) { StartRename(); e.Handled = true; }
-                else if (e.Key == Key.Delete && _playlist != null) { shell.RemovePlaylist(_playlist); e.Handled = true; }
+                else if (e.Key == Key.Delete) { shell.RemovePlaylist(_playlist); e.Handled = true; }
             };
-            list.ContextMenuOpening += (s, e) => { if (list.SelectedItem is Playlist playlist) { Menus.Open(Menus.ForPlaylist(shell, playlist, Tracks(), StartRename), list, null); e.Handled = true; } };
+            list.ContextMenuOpening += (s, e) =>
+            {
+                if (!(list.SelectedItem is Playlist playlist)) return;
+                Menus.Open(playlist.IsAutomatic ? Menus.ForAutomatic(shell, playlist, Tracks()) : Menus.ForPlaylist(shell, playlist, Tracks(), StartRename), list, null);
+                e.Handled = true;
+            };
             list.DragOver += (s, e) => { e.Effects = TrackDrag.Current != null && Under(e) != null ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
             list.Drop += (s, e) => { if (TrackDrag.Current is TrackDrag drag && Under(e) is Playlist target) shell.AddToPlaylist(target, drag.Tracks); e.Handled = true; };
             var create = Parts.Button("QuietButton", "Plus", "Nuova playlist", "", () => shell.NewPlaylist(new Track[0]));
@@ -75,11 +77,12 @@ namespace Moosek.UI
             create.Margin = new Thickness(24, 2, 16, 12);
             _detailView.Children.Add(_tracks);
             _view = new SplitView(list, create, _detailView) { Activated = () => { if (_playlist != null) shell.PlayInOrder(Tracks(), _playlist.Name); } };
+            list.ItemContainerStyle = Parts.Style("PlaylistListItem");
             _view.LayoutChanged += () => _back.Visibility = _view.ShowsOnlyDetail ? Visibility.Visible : Visibility.Collapsed;
             shell.Core.Playlists.Changed += () => { if (_view.IsVisible) Refresh(); };
         }
 
-        private static Playlist? Under(DragEventArgs e) => TrackList.Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject, typeof(ListBox))?.DataContext as Playlist;
+        private static Playlist? Under(DragEventArgs e) => TrackList.Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject, typeof(ListBox))?.DataContext is Playlist playlist && !playlist.IsAutomatic ? playlist : null;
 
         public UIElement View => _view;
         public (IReadOnlyList<Track> Tracks, string Name) Playable => (Tracks(), _playlist?.Name ?? "");
@@ -120,18 +123,25 @@ namespace Moosek.UI
 
         public void Refresh()
         {
-            var items = _shell.Core.Playlists.Items;
+            var own = _shell.Core.Playlists.Items;
+            var automatic = _shell.Core.Automatic;
+            var items = own.ToList();
+            if (_shell.Library.Tracks.Count > 0)
+            {
+                automatic.Update(_shell.Library.Tracks, _shell.Library.Catalog); // adesso e poi basta: un elenco che cambia mentre lo si legge confonde
+                automatic.Items[automatic.Items.Count - 1].EndsGroup = own.Count > 0;
+                items.InsertRange(0, automatic.Items);
+            }
             // Una copia appena nata prende il posto dell'originale che si stava guardando.
-            var current = items.FirstOrDefault(p => p == _playlist) ?? items.FirstOrDefault(p => _playlist != null && p.Origin.Length > 0 && p.Origin == _playlist.File) ?? items.FirstOrDefault();
+            var current = items.FirstOrDefault(p => p == _playlist) ?? own.FirstOrDefault(p => _playlist != null && p.Origin.Length > 0 && p.Origin == _playlist.File) ?? items.FirstOrDefault();
             _filling = true;
-            _view.Fill(items.ToList(), current, another: current != _playlist);
+            _view.Fill(items, current, another: current != _playlist);
             _filling = false;
             _first.Visibility = current == null ? Visibility.Visible : Visibility.Collapsed;
             if (current != null) { Show(current, fromTop: current != _playlist); return; }
             _playlist = null;
-            _name.Visibility = _detail.Visibility = Visibility.Collapsed;
-            _header.Children[3].Visibility = Visibility.Collapsed;
-            _empty.Text = "Una playlist raccoglie i brani che scegli tu. Creane una qui, oppure da qualunque brano con il tasto destro.";
+            _name.Visibility = _detail.Visibility = _actions.Visibility = Visibility.Collapsed;
+            Explain("Una playlist raccoglie i brani che scegli tu. Creane una qui, oppure da qualunque brano con il tasto destro.");
             _tracks.Show(new Row[] { new ElementRow(_header) });
         }
 
@@ -142,10 +152,17 @@ namespace Moosek.UI
         {
             _playlist = playlist;
             _tracks.ContextName = playlist.Name;
-            _name.Visibility = _detail.Visibility = _header.Children[3].Visibility = Visibility.Visible;
+            _name.Visibility = _detail.Visibility = _actions.Visibility = Visibility.Visible;
             if (!_name.IsKeyboardFocused || _name.Text == _shownName) _name.Text = playlist.Name; // ciò che si sta scrivendo non si tocca
             _shownName = playlist.Name;
+            bool fixedList = playlist.IsAutomatic;
             Hint.SetText(_remove, playlist.IsOwn ? "Elimina la playlist" : "Nascondi la playlist");
+            _remove.Visibility = fixedList ? Visibility.Collapsed : Visibility.Visible;
+            _name.IsReadOnly = fixedList;
+            _name.Focusable = _name.IsHitTestVisible = !fixedList;
+            _tracks.Removed = fixedList ? (Action<IReadOnlyList<TrackRow>>?)null : Remove;
+            _tracks.Reordered = fixedList ? (Action<IReadOnlyList<TrackRow>, TrackRow?>?)null : Move;
+            _tracks.Received = fixedList ? (Action<IReadOnlyList<Track>, TrackRow?>?)null : Insert;
 
             var rows = new List<Row> { new ElementRow(_header) };
             int missing = 0;
@@ -165,11 +182,21 @@ namespace Moosek.UI
             }
             int count = rows.Count - 1;
             _detail.Text = (count > 0 ? Parts.Summary(rows.OfType<TrackRow>().Select(r => r.Track).ToList()) : "Nessun brano") +
-                           (missing > 0 ? ". " + (missing == 1 ? "Un file non si trova più" : missing + " file non si trovano più") : "") + (playlist.IsOwn ? "" : ". Dal file " + System.IO.Path.GetFileName(playlist.File));
-            _empty.Text = playlist.Paths.Count == 0 ? "Trascina qui dei brani, oppure aggiungili con il tasto destro da qualunque elenco." : "";
+                           (missing > 0 ? ". " + (missing == 1 ? "Un file non si trova più" : missing + " file non si trovano più") : "") +
+                           (fixedList ? count == 0 ? "" : playlist == _shell.Core.Automatic.Most ? ". Il conteggio resta su questo PC" : ". Si aggiorna da sola" : playlist.IsOwn ? "" : ". Dal file " + System.IO.Path.GetFileName(playlist.File));
+            foreach (UIElement button in _actions.Children) if (button != _remove) button.Visibility = count + elsewhere.Count > 0 ? Visibility.Visible : Visibility.Collapsed; // niente da suonare, niente pulsanti
+            Explain(playlist.Paths.Count > 0 ? "" : fixedList ? WhyEmpty(playlist) : "Trascina qui dei brani, oppure aggiungili con il tasto destro da qualunque elenco.");
             _tracks.Show(rows, fromTop);
             if (elsewhere.Count > 0) _ = LoadElsewhere(playlist, elsewhere);
         }
+
+        private void Explain(string text)
+        {
+            _empty.Text = text;
+            _empty.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private string WhyEmpty(Playlist playlist) => playlist == _shell.Core.Automatic.Never ? "Hai ascoltato tutto." : "Qui compariranno i brani che ascolti di più. Il conteggio resta su questo PC.";
 
         private async Task LoadElsewhere(Playlist playlist, List<string> paths)
         {
@@ -186,6 +213,8 @@ namespace Moosek.UI
             _playlist = _shell.ChangePlaylist(_playlist, change(_playlist.Paths, new HashSet<int>(rows.Select(r => r.Position))), what(rows.Count));
             Refresh();
         }
+
+        private void Remove(IReadOnlyList<TrackRow> rows) => Change(rows, (paths, gone) => paths.Where((p, i) => !gone.Contains(i)).ToList(), n => Text.Count(n, "brano tolto", "brani tolti") + " da «" + _playlist!.Name + "»");
 
         private void Move(IReadOnlyList<TrackRow> rows, TrackRow? before) => Change(rows, (paths, moved) =>
         {

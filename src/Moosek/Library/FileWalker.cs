@@ -12,9 +12,11 @@ namespace Moosek.Library
     {
         public readonly string Path;
         public readonly long Size, Modified;
+        /// <summary>Quando è arrivato su questo disco.</summary>
+        public readonly long Created;
         /// <summary>Leggerlo lo scaricherebbe da internet.</summary>
         public readonly bool CloudOnly;
-        public FileEntry(string path, long size, long modified, bool cloudOnly) { Path = path; Size = size; Modified = modified; CloudOnly = cloudOnly; }
+        public FileEntry(string path, long size, long modified, long created, bool cloudOnly) { Path = path; Size = size; Modified = modified; Created = created; CloudOnly = cloudOnly; }
     }
 
     /// <summary>
@@ -92,7 +94,7 @@ namespace Moosek.Library
                         if ((data.Attributes & 0x10) != 0)
                         {
                             bool link = (data.Attributes & 0x400) != 0 && (data.Reserved0 == 0xA0000003 || data.Reserved0 == 0xA000000C); // giunzioni: possono girare in tondo
-                            if (name != "." && name != ".." && !link && (data.Attributes & 6) != 6 && name[0] != '.' && name[0] != '$') pending.Push(path);
+                            if (name != "." && name != ".." && !link && (data.Attributes & 6) != 6 && !IsServiceFolder(name)) pending.Push(path);
                         }
                         else Sort(folder, name, path, data);
                     } while (FindNextFile(handle, out data));
@@ -101,13 +103,16 @@ namespace Moosek.Library
             }
         }
 
+        /// <summary>".git" e "$RECYCLE.BIN" non contengono musica da ascoltare; "...And Justice for All" e "$uicideboy$" sì.</summary>
+        internal static bool IsServiceFolder(string name) => name[0] == '.' ? name.Length < 2 || char.IsLetter(name[1]) : name.StartsWith("$RECYCLE", StringComparison.OrdinalIgnoreCase) || name.StartsWith("$WINDOWS.", StringComparison.OrdinalIgnoreCase);
+
         private void Sort(string folder, string name, string path, in FindData data)
         {
             if (name.StartsWith("._", StringComparison.Ordinal)) return;
             if (name.StartsWith(TagFormat.TempPrefix, StringComparison.Ordinal)) { WorkCopies.Add(path); return; }
             if (AudioFormats.IsAudio(name))
                 Audio.Add(new FileEntry(path.Length >= 260 && path[0] != '\\' ? @"\\?\" + path : path, ((long)data.SizeHigh << 32) | data.SizeLow,
-                    DateTime.FromFileTimeUtc(((long)data.WriteHigh << 32) | data.WriteLow).Ticks, IsCloudOnly(data.Attributes)));
+                    Ticks(data.WriteHigh, data.WriteLow), Ticks(data.CreateHigh, data.CreateLow), IsCloudOnly(data.Attributes)));
             else if (PlaylistFile.IsPlaylist(name)) Playlists.Add(path);
             else if (ImageRank(name) is int rank)
             {
@@ -116,7 +121,11 @@ namespace Moosek.Library
             }
         }
 
+        private static long Ticks(uint high, uint low) => DateTime.FromFileTimeUtc(((long)high << 32) | low).Ticks;
+
         public static bool IsImage(string name) => ImageRank(name) != null;
+        /// <summary>Un'immagine che di nome fa la copertina.</summary>
+        public static bool IsCover(string name) => ImageRank(name) < Anonymous;
 
         private const int Anonymous = 100;
 

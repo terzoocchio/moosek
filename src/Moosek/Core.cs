@@ -14,6 +14,7 @@ namespace Moosek
     internal sealed class Core : IDisposable
     {
         private readonly Lazy<IWeb> _web;
+        private readonly ListeningCounter _counter;
         private MetadataFinder? _finder;
         private LyricsFinder? _lyrics;
         private readonly object _sessionGate = new object();
@@ -23,7 +24,8 @@ namespace Moosek
         /// <param name="post">Esegue un'azione nel thread dell'interfaccia.</param>
         /// <param name="engine">Il motore audio; nelle prove uno senza scheda sonora.</param>
         /// <param name="web">La porta verso internet; nelle prove una finta.</param>
-        public Core(Action<Action> post, AudioEngine? engine = null, IWeb? web = null)
+        /// <param name="bin">Il Cestino; nelle prove una cartella qualsiasi.</param>
+        public Core(Action<Action> post, AudioEngine? engine = null, IWeb? web = null, IRecycleBin? bin = null)
         {
             _web = new Lazy<IWeb>(() => web ?? new Web());
             Settings = Settings.Load(AppPaths.Settings);
@@ -31,18 +33,36 @@ namespace Moosek
             Library = new LibraryService(post, () => Settings.Folders, AppPaths.Index, overrides);
             Playlists = new PlaylistStore(AppPaths.Playlists, Library.Find);
             Covers = new CoverStore(AppPaths.Covers);
-            Waveforms = new WaveformCache(AppPaths.Waveforms);
             Player = new Player(engine ?? new AudioEngine(), post);
-            Tags = new TagService(post, overrides, Player.Engine.WhileReleased, Library.TagsChanged);
+            Analysis = new TrackAnalysis(new AnalysisCache(AppPaths.Waveforms), post);
+            Leveler = new Leveler(Player, Analysis) { IsOn = Settings.EvenVolume };
+            Sleep = new SleepTimer(Player, post);
+            Listening = new ListeningLog(AppPaths.Listening);
+            _counter = new ListeningCounter(Player, (track, times) => Listening.Add(track.Path, times, DateTime.UtcNow));
+            Automatic = new SmartPlaylists(Listening);
+            Continuation = new Continuation(Player, () => Library.Tracks, track => Listening.Of(track.Path).Times);
+            Tags = new TagService(post, overrides, (path, action) => Player.Engine.WhileReleased(path, action), Library.TagsChanged);
+            Keeper = new FileKeeper(Library, Playlists, Tags, Player.Queue, Listening, bin ?? new RecycleBin(), () => Settings.Folders, post, Player.Engine.WhileReleased, Follow);
         }
 
         public Settings Settings { get; }
         public LibraryService Library { get; }
         public PlaylistStore Playlists { get; }
         public CoverStore Covers { get; }
-        public WaveformCache Waveforms { get; }
         public Player Player { get; }
+        /// <summary>Forma, durata vera e livello dei brani.</summary>
+        public TrackAnalysis Analysis { get; }
+        public Leveler Leveler { get; }
+        public SleepTimer Sleep { get; }
+        /// <summary>Quante volte si è ascoltato ogni brano.</summary>
+        public ListeningLog Listening { get; }
+        /// <summary>Le playlist che si compilano da sole.</summary>
+        public SmartPlaylists Automatic { get; }
+        /// <summary>Finita la coda, prosegue con brani simili.</summary>
+        public Continuation Continuation { get; }
         public TagService Tags { get; }
+        /// <summary>Chi sposta i file: doppioni e nomi.</summary>
+        public FileKeeper Keeper { get; }
 
         // Nascono al primo uso: chi non cerca nulla online non paga nemmeno la preparazione della rete.
         public MetadataFinder Finder => _finder ??= new MetadataFinder(_web.Value);
@@ -53,8 +73,12 @@ namespace Moosek
             Player.Queue.Shuffle = Settings.Shuffle;
             Player.Queue.Repeat = Settings.Repeat == "uno" ? RepeatMode.One : Settings.Repeat == "tutto" ? RepeatMode.All : RepeatMode.None;
             Player.Volume = Settings.Volume;
+            Player.Engine.Device = Settings.Output;
+            Continuation.IsOn = Settings.KeepPlaying;
             Player.TrackChanged += () => { if (_restored) SaveSession(wait: false); };
             Library.Moved += Playlists.FilesMoved;
+            Library.Moved += Listening.Move;
+            Library.MovedByOthers += moves => Task.Run(() => Follow(moves));
             Library.Changed += () => { if (!_resuming) Resume(); };
             Library.ScanProgress += () =>
             {
@@ -64,6 +88,13 @@ namespace Moosek
             };
             LoadPlaylists();
             Library.Start();
+        }
+
+        /// <summary>Chi suona e chi misura conosce i file per percorso, e può averne bisogno in ogni momento.</summary>
+        private void Follow(IReadOnlyList<(string From, string To)> moves)
+        {
+            Player.Engine.Moved(moves);
+            Analysis.Moved(moves);
         }
 
         /// <summary>Riprende da dove si era rimasti. Di norma subito; se c'erano file aperti da fuori della libreria, appena sono letti.</summary>
@@ -109,6 +140,8 @@ namespace Moosek
             Settings.Repeat = Player.Queue.Repeat == RepeatMode.One ? "uno" : Player.Queue.Repeat == RepeatMode.All ? "tutto" : "no";
             Settings.Save();
             if (_restored) SaveSession(wait: true);
+            _counter.Close();
+            Listening.Flush();
         }
 
         public void Dispose()
@@ -117,6 +150,8 @@ namespace Moosek
             _disposed = true;
             Save();
             Tags.Stop(TimeSpan.FromSeconds(10)); // finisce il file che sta scrivendo, e per farlo gli serve ancora il motore
+            Sleep.Dispose();
+            Analysis.Dispose();
             Player.Dispose();
             Library.Dispose();
         }

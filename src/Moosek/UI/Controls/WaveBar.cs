@@ -66,7 +66,7 @@ namespace Moosek.UI
         }
 
         private double Growing => (double)GetValue(GrowthProperty);
-        private float[] Target(int bars) => _peaks == null ? new float[bars] : Waveform.Resample(_peaks, bars);
+        private float[] Target(int bars) => _peaks == null ? new float[bars] : Analysis.Resample(_peaks, bars);
 
         private float[] Heights(double growth)
         {

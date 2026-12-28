@@ -11,7 +11,9 @@ namespace Moosek.Library
     /// </summary>
     internal static class LibraryIndex
     {
-        private const string Signature = "MOOSEK02";
+        private const string Signature = "MOOSEK03";
+        /// <summary>La prima versione segnava come aggiunti il giorno in cui aveva letto la libreria. Quella data si scarta: la ritrova la scansione.</summary>
+        private const string First = "MOOSEK02";
 
         public static void Save(string path, IReadOnlyList<Track> tracks)
         {
@@ -53,7 +55,9 @@ namespace Moosek.Library
             try
             {
                 var bytes = File.ReadAllBytes(path);
-                if (bytes.Length < Signature.Length + 16 || Encoding.ASCII.GetString(bytes, 0, Signature.Length) != Signature) return null;
+                if (bytes.Length < Signature.Length + 16) return null;
+                string signature = Encoding.ASCII.GetString(bytes, 0, Signature.Length);
+                if (signature != Signature && signature != First) return null;
                 if (Checksum(bytes, bytes.Length - 8) != BitConverter.ToUInt64(bytes, bytes.Length - 8)) return null;
 
                 var reader = new BinaryReader(new MemoryStream(bytes, Signature.Length, bytes.Length - Signature.Length - 8), Encoding.UTF8);
@@ -76,6 +80,7 @@ namespace Moosek.Library
                     t.TagsRead = (flags & 16) != 0;
                     t.Unreadable = (flags & 32) != 0;
                     t.NotMusic = (flags & 64) != 0;
+                    if (signature == First) t.Added = 0;
                     tracks.Add(t);
                 }
                 return tracks;

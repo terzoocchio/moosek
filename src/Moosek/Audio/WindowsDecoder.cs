@@ -13,7 +13,7 @@ namespace Moosek.Audio
         /// <summary>L'AAC ha bisogno di qualche blocco per ripartire pulito: si comincia un po' prima e si scarta l'eccesso.</summary>
         private static readonly long PreRoll = TimeSpan.FromMilliseconds(300).Ticks;
 
-        private readonly string _path;
+        private string _path;
         private readonly int _lead;          // campioni di silenzio aggiunti in testa dall'encoder
         private readonly long _totalFrames;  // lunghezza reale; zero se sconosciuta
         private ManagedStream? _file;
@@ -73,6 +73,12 @@ namespace Moosek.Audio
                 written += n;
             }
             return written;
+        }
+
+        public override void Moved(string path)
+        {
+            _path = path;
+            _indexed = null;
         }
 
         public override void Seek(TimeSpan position)

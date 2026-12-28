@@ -138,7 +138,7 @@ namespace Moosek.Tags
         }
 
         /// <summary>Una modifica alla volta: annullare mentre se ne sta ancora scrivendo un'altra deve dare un risultato certo.</summary>
-        private Task<EditOutcome> InTurn(Action<EditOutcome> work) => Task.Run(async () =>
+        public Task<EditOutcome> InTurn(Action<EditOutcome> work) => Task.Run(async () =>
         {
             await _turn.WaitAsync().ConfigureAwait(false);
             try
@@ -150,6 +150,9 @@ namespace Moosek.Tags
             }
             finally { _turn.Release(); }
         });
+
+        /// <summary>Annullato quando si chiude.</summary>
+        public CancellationToken Stopping => _stop.Token;
 
         /// <summary>Si chiude: il file che si sta scrivendo si finisce, quelli in attesa restano com'erano.</summary>
         /// <returns>Falso se nel tempo dato non ha finito.</returns>

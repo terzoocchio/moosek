@@ -31,41 +31,70 @@
     <!-- Artista e playlist nell'elenco di sinistra -->
     <DataTemplate x:Key="ArtistItem">
         <DockPanel Height="38" Margin="8,0">
-            <TextBlock DockPanel.Dock="Right" Text="{Binding Tracks.Count}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular" />
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Tracks.Count, StringFormat=N0, ConverterCulture=it-IT}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,4,0,0" Typography.NumeralAlignment="Tabular" />
             <TextBlock Text="{Binding Name}" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         </DockPanel>
     </DataTemplate>
     <DataTemplate x:Key="PlaylistItem">
-        <DockPanel Height="38" Margin="8,0">
-            <TextBlock DockPanel.Dock="Right" Text="{Binding Paths.Count}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,0,0,0" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Text="{Binding Name}" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-        </DockPanel>
+        <Grid Height="38" Margin="8,0">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Paths.Count, StringFormat=N0, ConverterCulture=it-IT}" FontSize="13" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,4,0,0" Typography.NumeralAlignment="Tabular" />
+                <TextBlock Text="{Binding Name}" FontSize="14.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+            <!-- Sotto quelle che si compilano da sole: cade nel margine della riga, fuori dal suo sfondo -->
+            <Rectangle x:Name="Line" Height="1" Margin="0,0,0,-9" VerticalAlignment="Bottom" Fill="{DynamicResource Line}" Visibility="Collapsed" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding EndsGroup}" Value="True"><Setter TargetName="Line" Property="Visibility" Value="Visible" /></DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
+    <Style x:Key="PlaylistListItem" TargetType="ListBoxItem" BasedOn="{StaticResource PlainListItem}">
+        <Style.Triggers><DataTrigger Binding="{Binding EndsGroup}" Value="True"><Setter Property="Margin" Value="0,0,0,17" /></DataTrigger></Style.Triggers>
+    </Style>
 
-    <!-- "Da sistemare": quello che c'è, quello che si propone -->
+    <!-- "Da sistemare": quello che c'è, quello che si propone, e i particolari -->
     <DataTemplate x:Key="FixItem">
-        <Grid Height="64" Margin="8,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="32" /><ColumnDefinition Width="60" /><ColumnDefinition /><ColumnDefinition Width="60" /><ColumnDefinition /><ColumnDefinition Width="104" /><ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <CheckBox x:Name="Tick" Style="{StaticResource Tick}" IsChecked="{Binding IsChosen}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title}" />
-            <ui:CoverImage Grid.Column="1" Source="{Binding Picture}" Width="48" Height="48" HorizontalAlignment="Left" />
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
+        <ui:FixPanel Margin="8,0" ActionWidth="{Binding ActionWidth}">
+            <CheckBox x:Name="Tick" ui:FixPanel.Slot="Tick" Style="{StaticResource Tick}" IsChecked="{Binding IsChosen}" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title}" />
+            <ui:CoverImage x:Name="Picture" ui:FixPanel.Slot="Picture" Source="{Binding Picture}" Width="48" Height="48" HorizontalAlignment="Left" />
+            <StackPanel ui:FixPanel.Slot="Before" VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
                 <TextBlock Style="{StaticResource RowText}" Text="{Binding Detail}" />
             </StackPanel>
-            <ui:CoverImage x:Name="Found" Grid.Column="3" Image="{Binding Thumb}" Width="48" Height="48" HorizontalAlignment="Left" Visibility="Hidden" />
-            <StackPanel x:Name="Proposal" Grid.Column="4" VerticalAlignment="Center" Margin="0,0,12,0">
-                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding ProposalTitle}" />
-                <TextBlock Style="{StaticResource RowText}" Text="{Binding ProposalDetail}" />
+            <ui:CoverImage x:Name="Found" ui:FixPanel.Slot="Found" Image="{Binding NewPicture}" Width="48" Height="48" HorizontalAlignment="Left" Visibility="Hidden" />
+            <StackPanel x:Name="After" ui:FixPanel.Slot="After" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding NewTitle}" />
+                <TextBlock Style="{StaticResource RowText}" Text="{Binding NewDetail}" />
             </StackPanel>
-            <TextBlock x:Name="State" Grid.Column="5" Style="{StaticResource RowText}" Text="{Binding StateText}" VerticalAlignment="Center" />
-            <Button Grid.Column="6" Tag="choose" Style="{StaticResource LinkButton}" Content="Scegli" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-        </Grid>
+            <TextBlock x:Name="State" ui:FixPanel.Slot="State" Style="{StaticResource RowText}" Text="{Binding StateText}" VerticalAlignment="Center" />
+            <Button x:Name="Act" ui:FixPanel.Slot="Action" Tag="act" Style="{StaticResource LinkButton}" Content="{Binding ActionText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button x:Name="More" ui:FixPanel.Slot="More" Tag="more" Style="{StaticResource IconButton}" Width="30" Height="30" HorizontalAlignment="Right" ui:Hint.Text="Mostra i particolari"><ui:Icon x:Name="Chevron" Glyph="{StaticResource IconDown}" Width="12" Height="12" /></Button>
+            <ItemsControl x:Name="Lines" ui:FixPanel.Slot="Lines" Focusable="False" ItemsSource="{Binding Lines}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ui:FixLinePanel>
+                            <TextBlock Style="{StaticResource RowText}" Text="{Binding Before}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource RowText}" Text="{Binding After}" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" />
+                        </ui:FixLinePanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ui:FixPanel>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding HasProposal}" Value="False"><Setter TargetName="Tick" Property="Visibility" Value="Hidden" /></DataTrigger>
+            <DataTrigger Binding="{Binding CanChoose}" Value="False"><Setter TargetName="Tick" Property="Visibility" Value="Hidden" /></DataTrigger>
+            <DataTrigger Binding="{Binding HasPicture}" Value="False"><Setter TargetName="Picture" Property="Visibility" Value="Collapsed" /></DataTrigger>
             <DataTrigger Binding="{Binding BringsCover}" Value="True"><Setter TargetName="Found" Property="Visibility" Value="Visible" /></DataTrigger>
-            <DataTrigger Binding="{Binding State}" Value="Safe"><Setter TargetName="State" Property="Foreground" Value="{DynamicResource Accent}" /></DataTrigger>
+            <DataTrigger Binding="{Binding MayBringCover}" Value="False"><Setter TargetName="Found" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding NewTitle}" Value=""><Setter TargetName="After" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding HasState}" Value="False"><Setter TargetName="State" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsSure}" Value="True"><Setter TargetName="State" Property="Foreground" Value="{DynamicResource Accent}" /></DataTrigger>
+            <DataTrigger Binding="{Binding ActionText}" Value=""><Setter TargetName="Act" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding HasLines}" Value="False"><Setter TargetName="More" Property="Visibility" Value="Hidden" /></DataTrigger>
+            <DataTrigger Binding="{Binding MayOpen}" Value="False"><Setter TargetName="More" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsOpen}" Value="False"><Setter TargetName="Lines" Property="Visibility" Value="Collapsed" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                <Setter TargetName="Chevron" Property="Glyph" Value="{StaticResource IconUp}" /><Setter TargetName="More" Property="ui:Hint.Text" Value="Nascondi i particolari" />
+            </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
 

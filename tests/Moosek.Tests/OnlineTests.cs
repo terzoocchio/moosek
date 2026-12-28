@@ -189,6 +189,136 @@ namespace Moosek.Tests
         }
     }
 
+    /// <summary>Con risposte vere, accorciate: Deezer mette la ristampa nel titolo e nella data, iTunes conserva la prima uscita.</summary>
+    public class ReissueTests
+    {
+        private static string Songs(params (int Id, string Title)[] songs) => "{\"data\":[" + string.Join(",", songs.Select(s => "{\"id\":" + s.Id + ",\"title\":\"" + s.Title + "\",\"duration\":166,\"artist\":{\"name\":\"The Smiths\"},\"album\":{\"id\":22,\"title\":\"Hatful of Hollow (2011 Remaster)\",\"cover_xl\":\"https://cdn-images.dzcdn.net/a.jpg\"}}")) + "]}";
+        private const string Track = "{\"track_position\":6,\"disk_number\":1,\"release_date\":\"2001-06-26\"}";
+        private const string Album = "{\"title\":\"Hatful of Hollow\",\"release_date\":\"2001-06-26\",\"artist\":{\"name\":\"The Smiths\"},\"genres\":{\"data\":[{\"name\":\"Alternative\"}]}}";
+        private const string First = "{\"results\":[{\"collectionName\":\"The Smiths\",\"artistName\":\"The Smiths\",\"releaseDate\":\"1983-02-20T08:00:00Z\"},{\"collectionName\":\"Hatful of Hollow (Deluxe Edition)\",\"artistName\":\"The Smiths\",\"releaseDate\":\"1984-11-12T08:00:00Z\"},{\"collectionName\":\"Hatful of Hollow\",\"artistName\":\"Tribute Band\",\"releaseDate\":\"1970-11-12T08:00:00Z\"}]}";
+
+        private static FakeWeb Smiths(string first) => new FakeWeb().On("track:\"Girl Afraid\"", Songs((7, "Girl Afraid (2011 Remaster)"))).On("track:\"Hand in Glove\"", Songs((9, "Hand in Glove (Single Version; 2008 Remaster)")))
+            .On("deezer.com/track/", Track).On("deezer.com/album/22", Album).On("entity=album", first);
+        private static Wanted Song(string title) => new Wanted { Title = title, Artist = "The Smiths", Duration = TimeSpan.FromSeconds(166) };
+
+        [Fact]
+        public async Task Il_titolo_resta_quello_della_canzone_e_l_anno_quello_della_prima_uscita()
+        {
+            var web = Smiths(First);
+            var finder = new MetadataFinder(web);
+            async Task<Candidate> Find(string title) => await finder.Complete((await finder.Search(Song(title), CancellationToken.None, quick: true))[0], CancellationToken.None);
+            var one = await Find("Girl Afraid");
+            Assert.True(one.IsSafe);
+            Assert.Equal(("Girl Afraid", "Hatful of Hollow", 1984, 6), (one.Title, one.Album, one.Year, one.Number));
+            var edit = one.Fill(new Track(@"C:\Musica\06 - Girl Afraid.mp3"));
+            Assert.Equal(("Girl Afraid", "Hatful of Hollow", 1984), (edit.Title, edit.Album, edit.Year));
+            Assert.Equal(("Girl Afraid", 1984), (one.Everything().Title, one.Everything().Year));
+
+            var two = await Find("Hand in Glove");
+            Assert.Equal(("Hand in Glove (Single Version)", 1984), (two.Title, two.Year));
+            Assert.Single(web.Asked.Where(a => a.Contains("entity=album"))); // iTunes accetta poche richieste: una per album
+        }
+
+        [Fact]
+        public async Task Nel_dubbio_l_anno_di_una_ristampa_resta_vuoto()
+        {
+            foreach (string answer in new[] { "{\"results\":[]}", "<html>errore</html>" })
+            {
+                var finder = new MetadataFinder(Smiths(answer));
+                var found = await finder.Complete((await finder.Search(Song("Girl Afraid"), CancellationToken.None))[0], CancellationToken.None);
+                Assert.Equal((0, 6, "Alternative"), (found.Year, found.Number, found.Genre));
+            }
+        }
+
+        private static string Albums(params (int Id, string Name, int Year)[] albums) => "{\"results\":[" + string.Join(",", albums.Select(a => "{\"collectionId\":" + a.Id + ",\"collectionName\":\"" + a.Name + "\",\"artistName\":\"Weezer\",\"releaseDate\":\"" + a.Year + "-05-10T07:00:00Z\"}")) + "]}";
+        private static string Tracks(params (int Album, string Title)[] tracks) => "{\"results\":[{\"wrapperType\":\"collection\",\"collectionId\":1}," + string.Join(",", tracks.Select(t => "{\"wrapperType\":\"track\",\"collectionId\":" + t.Album + ",\"trackName\":\"" + t.Title + "\"}")) + "]}";
+        private static async Task<int> YearOf(MetadataFinder finder, string title, string album, int year = 0) =>
+            (await finder.Complete(new Candidate { Source = "iTunes", Title = title, Artist = "Weezer", Album = album, Year = year }, CancellationToken.None)).Year;
+
+        [Fact]
+        public async Task Un_album_che_si_chiama_come_chi_lo_suona_prende_l_anno_dalle_sue_canzoni()
+        {
+            // Risposte vere, accorciate: sono dischi diversi, che di nome fanno tutti "Weezer".
+            var web = new FakeWeb().On("entity=album", Albums((1, "Weezer (2024 Remaster)", 1994), (2, "Weezer (Green Album)", 2001), (3, "Weezer", 2026), (4, "Weezer (Deluxe Edition)", 1994), (5, "Van Weezer", 2021)))
+                .On("lookup?", Tracks((1, "My Name Is Jonas (2024 Remaster)"), (2, "Hash Pipe"), (3, "Say Yes"), (4, "My Name Is Jonas")));
+            var finder = new MetadataFinder(web);
+            Assert.Equal(1994, await YearOf(finder, "My Name Is Jonas", "Weezer", 2024));
+            Assert.Equal(2001, await YearOf(finder, "Hash Pipe", "Weezer", 2001));
+            Assert.Equal(2026, await YearOf(finder, "Say Yes", "Weezer", 2026));
+            Assert.Equal(2008, await YearOf(finder, "Pork and Beans", "Weezer", 2008)); // in nessuno di questi: vale ciò che si sa di lui
+            Assert.Equal(2, web.Asked.Count); // l'elenco dei dischi e quello delle canzoni, una volta per tutte
+            Assert.Contains("id=1,2,3,4&", web.Asked[1]);
+            Assert.Equal(2001, await YearOf(finder, "Hash Pipe", "Weezer (Green Album)"));
+        }
+
+        [Fact]
+        public async Task La_parentesi_che_distingue_un_album_non_si_perde()
+        {
+            var web = new FakeWeb().On("entity=album", Albums((1, "Weezer", 1994), (2, "Weezer (Green Album)", 2001)));
+            Assert.Equal(2001, await YearOf(new MetadataFinder(web), "Hash Pipe", "Weezer (Green Album)", 2015));
+            Assert.Equal(1996, await YearOf(new MetadataFinder(new FakeWeb().On("entity=album", Albums((1, "Pinkerton", 1996)))), "El Scorcho", "Pinkerton (Deluxe Edition)", 2010));
+            Assert.Equal(2005, await YearOf(new MetadataFinder(new FakeWeb().On("entity=album", Albums((1, "Pinkerton", 1996)))), "El Scorcho", "Pinkerton (Live in Japan)", 2005)); // un altro disco
+        }
+
+        [Fact]
+        public async Task Se_i_dischi_omonimi_sono_dello_stesso_anno_basta_una_domanda()
+        {
+            var web = new FakeWeb().On("entity=album", Albums((1, "Weezer", 1994), (2, "Weezer (Deluxe Edition)", 1994)));
+            Assert.Equal(1994, await YearOf(new MetadataFinder(web), "Undone", "Weezer", 2016));
+            Assert.Single(web.Asked);
+        }
+
+        [Fact]
+        public async Task Se_l_anno_non_serve_non_lo_si_chiede()
+        {
+            var web = Smiths(First);
+            var finder = new MetadataFinder(web);
+            await finder.Complete((await finder.Search(Song("Girl Afraid"), CancellationToken.None, quick: true))[0], CancellationToken.None, year: false);
+            Assert.DoesNotContain(web.Asked, a => a.Contains("itunes"));
+        }
+
+        [Fact]
+        public async Task Chi_ha_scritto_la_ristampa_nel_nome_la_ritrova()
+        {
+            var found = await new MetadataFinder(Smiths(First)).Search(Song("Girl Afraid (2011 Remaster)"), CancellationToken.None);
+            Assert.Equal("Girl Afraid (2011 Remaster)", found[0].Title);
+        }
+
+        [Fact]
+        public async Task I_generi_dei_due_servizi_parlano_la_stessa_lingua()
+        {
+            var web = new FakeWeb().On("itunes.apple.com/search", "{\"results\":[{\"trackName\":\"Panic\",\"artistName\":\"The Smiths\",\"collectionName\":\"A\",\"primaryGenreName\":\"Worldwide\"}]}");
+            var found = await new MetadataFinder(web).Search(Song("Panic"), CancellationToken.None);
+            Assert.Equal("", Assert.Single(found).Genre); // "Worldwide" non è un genere
+            Assert.All(web.Asked.Where(a => a.Contains("itunes")), a => Assert.Contains("lang=en_us", a));
+        }
+
+        [Theory]
+        [InlineData("Panic (2011 Remaster)", "Panic")]
+        [InlineData("Panic - Remastered 2009", "Panic")]
+        [InlineData("Panic - 2008 Remastered Version", "Panic")]
+        [InlineData("Panic [Remastered]", "Panic")]
+        [InlineData("Panic (Digitally Remastered in 1999)", "Panic")]
+        [InlineData("Panic (24-Bit Digitally Remastered 04)", "Panic")]
+        [InlineData("Panic (Remasterizado)", "Panic")]
+        [InlineData("Panic (Rimasterizzato)", "Panic")]
+        [InlineData("Panic (2023 Master)", "Panic")]
+        [InlineData("Panic (Album Version)", "Panic")]
+        [InlineData("Panic (Remastered Album Version)", "Panic")]
+        [InlineData("Panic (BBC Version; 2008 Remaster)", "Panic (BBC Version)")]
+        [InlineData("Panic (Live / Remastered 2009)", "Panic (Live)")]
+        [InlineData("Panic - Live, 2009 Remaster", "Panic - Live")]
+        [InlineData("Panic (Mono Version) [Remastered 2015]", "Panic (Mono Version)")]
+        [InlineData("Panic (feat. Tizio) (2011 Remaster)", "Panic (feat. Tizio)")]
+        [InlineData("The Sound of the Smiths (Deluxe; 2008 Remastered)", "The Sound of the Smiths (Deluxe)")]
+        [InlineData("Master of Puppets", "Master of Puppets")]
+        [InlineData("Remaster", "Remaster")]
+        [InlineData("Revolution (2018 Mix)", "Revolution (2018 Mix)")]
+        [InlineData("(What's the Story) Morning Glory? (Remastered)", "(What's the Story) Morning Glory?")]
+        [InlineData("1999 (Master Mix)", "1999 (Master Mix)")]
+        public void Toglie_solo_le_parole_della_ristampa(string title, string expected) => Assert.Equal(expected, Reissue.Strip(title));
+    }
+
     public class LyricsFinderTests : IDisposable
     {
         private readonly TempFolder _temp = new TempFolder();
@@ -381,6 +511,19 @@ namespace Moosek.Tests
             var lyrics = await new LyricsFinder(() => web, temp.Path).Find(new Track(@"C:\x\y.mp3") { Title = "Bohemian Rhapsody", Artist = "Queen", Album = "A Night at the Opera", DurationMs = 355000 }, true, CancellationToken.None);
             Assert.True(lyrics.IsSynced);
             Assert.True(lyrics.Lines.Count > 30);
+        }
+
+        [Fact]
+        public async Task Le_ristampe_vere_danno_il_titolo_pulito_e_l_anno_della_prima_uscita()
+        {
+            var finder = new MetadataFinder(new Web());
+            foreach (var (artist, title, seconds, from, to) in new[] { ("The Smiths", "Girl Afraid", 166, 1984, 1987), ("Lucio Battisti", "Il mio canto libero", 308, 1972, 1972), ("Queen", "Killer Queen", 180, 1974, 1981), ("Killing Joke", "Asteroid", 204, 2003, 2003), ("Killing Joke", "Wardance", 226, 1980, 1980) })
+            {
+                var found = await finder.Search(new Wanted { Title = title, Artist = artist, Duration = TimeSpan.FromSeconds(seconds) }, CancellationToken.None, quick: true);
+                Assert.True(found[0].IsSafe);
+                Assert.Equal(title, found[0].Title);
+                Assert.InRange((await finder.Complete(found[0], CancellationToken.None)).Year, from, to);
+            }
         }
     }
 }

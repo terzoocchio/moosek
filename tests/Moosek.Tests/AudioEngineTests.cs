@@ -13,7 +13,8 @@ namespace Moosek.Tests
     /// <summary>Uscita finta: consuma i campioni venti volte più in fretta del vero e ricorda tutto ciò che si sarebbe sentito.</summary>
     internal sealed class FakeOutput : IAudioOutput
     {
-        private const int Speed = 20;
+        /// <summary>Quante volte più del vero corre la musica. Con zero resta ferma sul primo istante.</summary>
+        public int Speed = 20;
         private readonly object _gate = new object();
         private readonly Queue<float> _queue = new Queue<float>();
         private readonly List<float> _heard;
@@ -23,8 +24,11 @@ namespace Moosek.Tests
         public FakeOutput(int rate, List<float> heard) { SampleRate = rate; BufferFrames = rate; _heard = heard; }
         public int SampleRate { get; }
         public int BufferFrames { get; }
+        public string DeviceId { get; set; } = "";
         public bool Broken;
         public float Gain;
+        /// <summary>Il volume quando la si è chiusa.</summary>
+        public float LastGain = -1;
 
         private void Consume()
         {
@@ -40,8 +44,8 @@ namespace Moosek.Tests
         public void Start() { Check(); lock (_gate) _clock.Start(); }
         public void Stop() { Check(); lock (_gate) { Consume(); _clock.Stop(); } }
         public void Clear() { Check(); lock (_gate) _queue.Clear(); }
-        public void SetGain(float gain) => Gain = gain;
-        public void Dispose() { }
+        public void SetGain(float gain) { Check(); Gain = gain; }
+        public void Dispose() => LastGain = Gain;
     }
 
     [Trait("Gruppo", "audio")]
@@ -161,6 +165,25 @@ namespace Moosek.Tests
             Assert.Throws<IOException>(() => _engine.WhileReleased(path, () => throw new IOException("prova")));
         }
 
+        [Theory]
+        [InlineData("variabile.flac")]
+        [InlineData("variabile.mp3")]
+        [InlineData("rumore.tta")] // lo legge FFmpeg, che tiene il file bloccato
+        public void Il_file_in_ascolto_puo_cambiare_nome_e_la_musica_continua(string sample)
+        {
+            if (sample.EndsWith("tta") && !Ffmpeg.IsAvailable) return;
+            using var temp = new TempFolder();
+            string path = Signal.Copy(sample, temp.Path), renamed = temp.File("altro nome" + Path.GetExtension(sample));
+            _engine.Open(new AudioSource(path, "A"), TimeSpan.Zero, true);
+            Wait(AudioEventKind.TrackStarted);
+            _engine.WhileReleased(path, () => File.Move(path, renamed), renamed);
+            _engine.Seek(TimeSpan.FromSeconds(1)); // il file si cerca di nuovo: adesso è là
+            Assert.Equal("A", Wait(AudioEventKind.Finished).Token);
+            Assert.False(File.Exists(path));
+            _engine.WhileReleased(renamed, () => File.Delete(renamed)); // e nessuno lo tiene più
+            Assert.False(File.Exists(renamed));
+        }
+
         [Fact]
         public void Lo_scambio_di_un_file_avviene_una_volta_sola_anche_se_il_motore_si_chiude()
         {
@@ -246,6 +269,121 @@ namespace Moosek.Tests
             Assert.Equal("B", Wait(AudioEventKind.Finished).Token);
         }
 
+        private static double Loudest(float[] samples, int from, int count) => samples.Skip(from).Take(count).Max(v => Math.Abs(v));
+
+        [Fact]
+        public void Ogni_brano_suona_al_suo_livello_dal_primo_campione()
+        {
+            _engine.Open(new AudioSource(Signal.Sample("parte1.flac"), "A", () => 0.5f), TimeSpan.Zero, true);
+            _engine.SetNext(new AudioSource(Signal.Sample("parte2.flac"), "B", () => 2f));
+            Wait(AudioEventKind.Finished);
+            var heard = Heard();
+            double plain = Loudest(Signal.DecodeLeft(Signal.Sample("parte1.flac")), 1000, 40000);
+            Assert.Equal(plain * 0.5, Loudest(heard, 1000, 43000), 3);
+            Assert.Equal(plain * 0.5, Loudest(heard, 43900, 200), 3); // fino all'ultimo campione del primo
+            Assert.Equal(plain * 2, Loudest(heard, 44100, 200), 2);   // e subito dopo, senza sfumare
+        }
+
+        [Fact]
+        public void Un_livello_che_cambia_a_brano_iniziato_scivola_senza_scalini()
+        {
+            float level = 1;
+            _engine.Open(new AudioSource(Signal.Sample("tono-96k.flac"), "A", () => level), TimeSpan.Zero, false);
+            Wait(AudioEventKind.TrackStarted);
+            level = 0.25f;
+            _engine.Relevel();
+            _engine.Play();
+            Wait(AudioEventKind.Finished);
+            var heard = Heard();
+            var plain = Signal.DecodeLeft(Signal.Sample("tono-96k.flac"));
+            // Il rapporto con l'originale, periodo per periodo: scende poco alla volta e arriva dove deve.
+            var ratios = Enumerable.Range(1, heard.Length / 960 - 2).Select(i => Loudest(heard, i * 960, 960) / Loudest(plain, i * 960, 960)).ToList();
+            Assert.InRange(ratios[0], 0.95, 1.01);
+            for (int i = 1; i < ratios.Count; i++) Assert.InRange(ratios[i - 1] - ratios[i], -0.005, 0.03);
+            Assert.InRange(ratios[ratios.Count - 1], 0.24, 0.3);
+        }
+
+        [Fact]
+        public void Il_livello_resta_dopo_un_salto_e_se_non_cambia_nulla()
+        {
+            _engine.Open(new AudioSource(Signal.Sample("variabile.flac"), "A", () => 0.5f), TimeSpan.Zero, false);
+            Wait(AudioEventKind.TrackStarted);
+            _engine.Seek(TimeSpan.FromSeconds(3.5));
+            _engine.Relevel();
+            _engine.Play();
+            while (Heard().Length < 60000) Thread.Sleep(5);
+            var plain = Signal.DecodeLeft(Signal.Sample("variabile.flac"));
+            Assert.Equal(Loudest(plain, (int)(3.5 * 44100) + 1000, 50000) * 0.5, Loudest(Heard(), 1000, 50000), 2);
+        }
+
+        [Fact]
+        public void Cambiando_uscita_la_musica_continua_da_li()
+        {
+            using var engine = Choosing();
+            engine.Open(new AudioSource(Signal.Sample("tono.flac"), "A"), TimeSpan.Zero, true);
+            Wait(AudioEventKind.TrackStarted);
+            while (Heard().Length < 5000) Thread.Sleep(5);
+            engine.Device = "cuffie";
+            engine.Device = "cuffie"; // la stessa: non si interrompe niente
+            Wait(AudioEventKind.Finished);
+            Assert.Equal(new[] { "", "cuffie" }, _outputs.Select(o => o.DeviceId));
+            Assert.Equal(0, _outputs[0].LastGain); // si abbassa, poi si chiude: niente schiocchi
+            Assert.InRange(Heard().Length, 88200 - 4410, 88200 + 4410); // riparte da dove si era arrivati ad ascoltare
+        }
+
+        /// <param name="busy">Un'uscita che c'è, ma non si lascia aprire.</param>
+        private AudioEngine Choosing(string? busy = null)
+        {
+            var engine = new AudioEngine((rate, device) =>
+            {
+                if (device == busy) throw new AudioDeviceException(-1);
+                var output = new FakeOutput(rate, _heard) { DeviceId = device };
+                _outputs.Add(output);
+                return output;
+            });
+            engine.Raised += e => _events.Add(e);
+            return engine;
+        }
+
+        [Fact]
+        public void Se_l_uscita_scelta_non_si_apre_si_usa_quella_di_Windows()
+        {
+            using var engine = Choosing(busy: "dac"); // un altro programma la tiene tutta per sé
+            engine.Device = "dac";
+            engine.Open(new AudioSource(Signal.Sample("parte1.flac"), "A"), TimeSpan.Zero, true);
+            Wait(AudioEventKind.Finished);
+            Assert.Equal(new[] { "" }, _outputs.Select(o => o.DeviceId));
+        }
+
+        [Fact]
+        public void Se_quella_di_prima_e_appena_sparita_ci_si_ferma_invece_di_suonare_altrove()
+        {
+            using var engine = Choosing();
+            engine.Open(new AudioSource(Signal.Sample("variabile.flac"), "A"), TimeSpan.Zero, true);
+            Wait(AudioEventKind.TrackStarted);
+            while (Heard().Length < 5000) Thread.Sleep(5);
+            _outputs[0].Broken = true;
+            engine.Device = "casse";
+            Wait(AudioEventKind.DeviceLost);
+            Assert.False(engine.Now.Playing);
+            engine.Play();
+            while (_outputs.Count < 2) Thread.Sleep(5);
+            Assert.Equal("casse", _outputs[1].DeviceId);
+        }
+
+        [Fact]
+        public void Un_uscita_scelta_da_fermi_si_usa_al_prossimo_avvio()
+        {
+            using var engine = Choosing();
+            engine.Device = "casse";
+            engine.Open(new AudioSource(Signal.Sample("parte1.flac"), "A"), TimeSpan.Zero, false);
+            Wait(AudioEventKind.TrackStarted);
+            Assert.Empty(_outputs);
+            engine.Play();
+            Wait(AudioEventKind.Finished);
+            Assert.Equal(new[] { "casse" }, _outputs.Select(o => o.DeviceId));
+        }
+
         [Fact]
         public void Scelte_rapide_contano_solo_l_ultima()
         {
@@ -253,31 +391,6 @@ namespace Moosek.Tests
             object? last;
             do last = Wait(AudioEventKind.TrackStarted).Token; while (!19.Equals(last));
             Assert.Equal(19, _engine.Now.Token);
-        }
-    }
-
-    [Trait("Gruppo", "audio")]
-    public class WaveformTests
-    {
-        [Fact]
-        public void Distingue_le_parti_piano_da_quelle_forti()
-        {
-            var (peaks, duration) = Waveform.Compute(Signal.Sample("variabile.mp3"), CancellationToken.None);
-            Assert.InRange(duration.TotalSeconds, 14.99, 15.01);
-            Assert.Equal(Waveform.Buckets, peaks.Length);
-            double At(double from, double to) => peaks.Skip((int)(from / 15 * 400)).Take((int)((to - from) / 15 * 400)).Average(b => (double)b);
-            double quiet = At(0.5, 2.5), loud = At(3.5, 5.5); // 0-3 s quasi silenzio, 3-6 s forte
-            Assert.True(loud > 60 && loud > quiet * 8, $"piano {quiet:0}, forte {loud:0}");
-        }
-
-        [Fact]
-        public void Riduce_le_barre_senza_perdere_i_livelli()
-        {
-            var peaks = Enumerable.Repeat((byte)255, 200).Concat(Enumerable.Repeat((byte)0, 200)).ToArray();
-            var bars = Waveform.Resample(peaks, 10);
-            Assert.Equal(new[] { 1f, 1, 1, 1, 1, 0, 0, 0, 0, 0 }, bars);
-            Assert.Empty(Waveform.Resample(peaks, 0));
-            Assert.Equal(800, Waveform.Resample(peaks, 800).Length);
         }
     }
 }

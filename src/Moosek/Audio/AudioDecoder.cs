@@ -30,6 +30,9 @@ namespace Moosek.Audio
         /// <summary>Lascia libero il file, che sta per essere sostituito. La lettura riprende da sola dallo stesso punto.</summary>
         public virtual void Release() { }
 
+        /// <summary>Il file ha un altro nome: i prossimi salti lo cercheranno lì.</summary>
+        public virtual void Moved(string path) { }
+
         /// <summary>
         /// Apre qualunque formato: i più comuni con i codec di Windows, tutto il resto con FFmpeg.
         /// FFmpeg è anche la seconda possibilità per un file comune che Windows non riesce a leggere.

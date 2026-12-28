@@ -45,8 +45,8 @@ namespace Moosek.Library
         }
 
         public static Gap Of(Track track) =>
-            (track.Title.Length == 0 ? Gap.Title : 0) | (track.Artist.Length == 0 && track.AlbumArtist.Length == 0 ? Gap.Artist : 0) |
-            (track.Album.Length == 0 ? Gap.Album : 0) | (track.AlbumGroup == null && track.Cover == CoverSource.None ? Gap.Cover : 0);
+            (Placeholder.IsTitle(track.Title) ? Gap.Title : 0) | (Placeholder.IsArtist(track.Artist) && Placeholder.IsArtist(track.AlbumArtist) ? Gap.Artist : 0) |
+            (Placeholder.IsAlbum(track.Album) ? Gap.Album : 0) | (track.AlbumGroup == null && track.Cover == CoverSource.None ? Gap.Cover : 0);
 
         /// <summary>Dei file che stanno solo nel cloud, o che non si aprono, non si sa che cosa manchi.</summary>
         private static bool IsKnown(Track track) => track.TagsRead && !track.Unreadable;
