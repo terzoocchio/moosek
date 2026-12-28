@@ -96,10 +96,13 @@ namespace Moosek.Tests
         [Fact]
         public void L_orologio_degli_ascolti_va_a_secondi()
         {
-            double before = ListeningCounter.TimeAwake();
+            // Ogni lettura sta tra due di un orologio vero: a computer occupato può passare del tempo anche tra una riga e l'altra.
             var real = System.Diagnostics.Stopwatch.StartNew();
+            double Now() => real.Elapsed.TotalSeconds;
+            double early = Now(), before = ListeningCounter.TimeAwake(), start = Now();
             System.Threading.Thread.Sleep(300);
-            Assert.InRange(ListeningCounter.TimeAwake() - before, real.Elapsed.TotalSeconds - 0.05, real.Elapsed.TotalSeconds + 0.05);
+            double end = Now(), after = ListeningCounter.TimeAwake(), late = Now();
+            Assert.InRange(after - before, end - start - 0.05, late - early + 0.05);
         }
 
         [Fact]
