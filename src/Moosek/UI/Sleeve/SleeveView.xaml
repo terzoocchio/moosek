@@ -1,0 +1,65 @@
+<UserControl x:Class="Moosek.UI.SleeveView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Moosek.UI" Focusable="False" AllowDrop="True">
+    <Grid Background="{DynamicResource Ground}" ClipToBounds="True">
+        <ui:SleevePanel x:Name="Parts">
+            <!-- Copertina -->
+            <Grid x:Name="CoverPart" Background="Transparent" ClipToBounds="True" WindowChrome.IsHitTestVisibleInChrome="True" Cursor="Hand">
+                <ui:Antlers x:Name="Sign" Foreground="{DynamicResource Ink}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="OldCover" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="NewCover" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Button x:Name="FindCover" Style="{StaticResource QuietButton}" Content="Cerca la copertina" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16" Visibility="Collapsed" Cursor="Arrow" />
+                <StackPanel x:Name="CoverButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10" Opacity="0" Cursor="Arrow">
+                    <Button x:Name="MiniButton" Style="{StaticResource IconButton}" Background="{DynamicResource Ground}" ui:Hint.Text="Mini-player (Ctrl+M)" Margin="0,0,6,0"><ui:Icon Glyph="{StaticResource IconMini}" /></Button>
+                    <Button x:Name="FullButton" Style="{StaticResource IconButton}" Background="{DynamicResource Ground}"><ui:Icon x:Name="FullIcon" Glyph="{StaticResource IconExpand}" /></Button>
+                </StackPanel>
+            </Grid>
+            <!-- Titolo e artista -->
+            <StackPanel x:Name="InfoPart">
+                <TextBlock x:Name="TitleText" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineStackingStrategy="BlockLineHeight" />
+                <Button x:Name="ArtistLink" Style="{StaticResource LinkButton}" Margin="0,2,0,0" />
+            </StackPanel>
+            <!-- Forma d'onda, che è anche il cursore -->
+            <Grid x:Name="WavePart" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <ui:WaveBar x:Name="Wave" Height="44" Foreground="{DynamicResource Ink}" Background="{DynamicResource Ground}" Rest="{DynamicResource Faint}" />
+                <DockPanel x:Name="Times" Grid.Row="1" LastChildFill="False" Margin="0,6,0,0" TextElement.FontSize="12.5" TextElement.Foreground="{DynamicResource Dim}">
+                    <TextBlock x:Name="ElapsedText" Text="0:00" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock x:Name="TotalText" DockPanel.Dock="Right" Typography.NumeralAlignment="Tabular" />
+                </DockPanel>
+            </Grid>
+            <!-- Comandi -->
+            <Grid x:Name="ControlsPart" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <ToggleButton x:Name="ShuffleToggle" Style="{StaticResource IconToggle}" ui:Hint.Text="Ordine casuale"><ui:Icon Glyph="{StaticResource IconShuffle}" /></ToggleButton>
+                <Button x:Name="PreviousButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="44" Height="44" ui:Hint.Text="Brano precedente (Ctrl+Sinistra)"><ui:Icon Glyph="{StaticResource IconPrevious}" Width="22" Height="22" /></Button>
+                <Button x:Name="PlayPause" Grid.Column="2" Style="{StaticResource PlayButton}" ui:Hint.Text="Riproduci (Spazio)"><ui:Icon x:Name="PlayIcon" Glyph="{StaticResource IconPlay}" Width="22" Height="22" /></Button>
+                <Button x:Name="NextButton" Grid.Column="3" Style="{StaticResource IconButton}" Width="44" Height="44" ui:Hint.Text="Brano successivo (Ctrl+Destra)"><ui:Icon Glyph="{StaticResource IconNext}" Width="22" Height="22" /></Button>
+                <ToggleButton x:Name="RepeatToggle" Grid.Column="4" Style="{StaticResource IconToggle}" IsThreeState="True" ui:Hint.Text="Ripeti"><ui:Icon x:Name="RepeatIcon" Glyph="{StaticResource IconRepeat}" /></ToggleButton>
+            </Grid>
+            <!-- Testo, coda, volume -->
+            <DockPanel x:Name="TabsPart" LastChildFill="False" Height="36">
+                <RadioButton x:Name="LyricsTab" Style="{StaticResource TextTab}" GroupName="Corpo" Content="Testo" FontSize="15" VerticalAlignment="Center" Margin="0,0,18,0" />
+                <RadioButton x:Name="QueueTab" Style="{StaticResource TextTab}" GroupName="Corpo" Content="Coda" FontSize="15" VerticalAlignment="Center" />
+                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Style="{StaticResource LineSlider}" Maximum="1" SmallChange="0.05" LargeChange="0.1" Width="84" VerticalAlignment="Center" ui:Hint.Text="Volume (Ctrl+Su, Ctrl+Giù)" />
+                <Button x:Name="MuteButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="0,0,4,0"><ui:Icon x:Name="VolumeIcon" Glyph="{StaticResource IconVolumeHigh}" /></Button>
+            </DockPanel>
+            <!-- Corpo -->
+            <Grid x:Name="BodyPart" />
+        </ui:SleevePanel>
+
+        <!-- Quando non c'è nulla in ascolto: il cartello -->
+        <Grid x:Name="Idle" Background="{DynamicResource Ground}" Visibility="Collapsed">
+            <StackPanel x:Name="IdleStack" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="32,0">
+                <ui:Antlers x:Name="IdleSign" Foreground="{DynamicResource Ink}" Width="190" Height="130" />
+                <TextBlock x:Name="IdleText" Margin="0,28,0,0" FontSize="22" LineHeight="27" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" TextAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                <TextBlock x:Name="IdleDetail" Margin="0,6,0,0" FontSize="14" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" TextAlignment="Center" />
+                <Button x:Name="IdleButton" Style="{StaticResource PillButton}" HorizontalAlignment="Center" Margin="0,20,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <ui:WindowButtons x:Name="Buttons" Visibility="Collapsed" />
+        <ui:Toast x:Name="Notices" Margin="12,0,12,12" />
+    </Grid>
+</UserControl>

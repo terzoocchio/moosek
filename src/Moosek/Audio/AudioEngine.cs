@@ -1,0 +1,633 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Moosek.Audio
+{
+    /// <summary>Un file da suonare, con l'oggetto che lo identifica per chi ascolta gli eventi.</summary>
+    internal sealed class AudioSource
+    {
+        public string Path { get; }
+        public object Token { get; }
+        public AudioSource(string path, object token) { Path = path; Token = token; }
+    }
+
+    internal enum AudioEventKind
+    {
+        /// <summary>Si sente un nuovo brano: scelto, oppure arrivato di seguito al precedente.</summary>
+        TrackStarted,
+        /// <summary>Il brano indicato è finito e non ce n'era un altro da attaccare.</summary>
+        Finished,
+        /// <summary>Il brano indicato non si può suonare.</summary>
+        Failed,
+        /// <summary>Riproduzione avviata o messa in pausa.</summary>
+        StateChanged,
+        /// <summary>L'uscita audio è sparita (cuffie scollegate): la musica è in pausa.</summary>
+        DeviceLost
+    }
+
+    internal readonly struct AudioEvent
+    {
+        public readonly AudioEventKind Kind;
+        /// <summary>L'apertura da cui deriva: chi intanto ne ha chiesta un'altra sa che questo avviso è vecchio.</summary>
+        public readonly int Opening;
+        public readonly object? Token;
+        public readonly Exception? Error;
+        public AudioEvent(AudioEventKind kind, int opening, object? token, Exception? error) { Kind = kind; Opening = opening; Token = token; Error = error; }
+    }
+
+    /// <summary>
+    /// Suona un brano e ci attacca il successivo senza pause. Tutto avviene su un thread proprio: i metodi pubblici
+    /// accodano un ordine e tornano subito, quindi l'interfaccia non aspetta mai il disco né la scheda audio.
+    /// </summary>
+    internal sealed class AudioEngine : IDisposable
+    {
+        private const int ChunkFrames = 8192;
+        private static readonly TimeSpan PreloadBefore = TimeSpan.FromSeconds(20);
+
+        private sealed class Segment
+        {
+            public object Token = null!;
+            public string Path = "";
+            public AudioDecoder Decoder = null!;
+            public long StartFrame;      // posizione nel flusso in uscita
+            public TimeSpan StartTime;   // posizione nel brano
+        }
+
+        private readonly Func<int, IAudioOutput> _createOutput;
+        private readonly ConcurrentQueue<Action> _orders = new ConcurrentQueue<Action>();
+        private readonly AutoResetEvent _wake = new AutoResetEvent(false);
+        private readonly Thread _thread;
+        private readonly float[] _chunk = new float[ChunkFrames * AudioDecoder.Channels];
+
+        // Da qui in giù: usati solo dal thread del motore.
+        private readonly List<Segment> _segments = new List<Segment>();
+        private IAudioOutput? _output;
+        private AudioDeviceWatcher? _watcher;
+        private long _written;
+        private bool _playing;
+        private bool _sourceEnded;
+        private int _rampFrames;
+        private float _fade = 1;
+        private AudioSource? _next;
+        private Task<AudioDecoder>? _nextOpening;
+        private int _opening;
+
+        private volatile bool _disposed;
+        private volatile float _volume = 1;
+        private int _openRequests, _seekRequests;
+        private int _asked, _answered; // ordini che avviano o fermano la musica: dati ed eseguiti
+
+        private readonly object _clockGate = new object();
+        private object? _clockToken;
+        private int _clockOpening;
+        private TimeSpan _clockPosition, _clockDuration;
+        private TimeSpan? _clockSeek; // un salto chiesto e non ancora eseguito
+        private long _clockStamp;
+        private bool _clockRunning;
+
+        /// <summary>Generato dal thread del motore.</summary>
+        public event Action<AudioEvent>? Raised;
+
+        public AudioEngine() : this(rate => new WasapiOutput(rate)) { }
+
+        internal AudioEngine(Func<int, IAudioOutput> createOutput)
+        {
+            _createOutput = createOutput;
+            _thread = new Thread(Run) { IsBackground = true, Name = "Moosek audio", Priority = ThreadPriority.AboveNormal };
+            _thread.SetApartmentState(ApartmentState.MTA);
+            _thread.Start();
+        }
+
+        /// <summary>Brano, posizione e durata in questo istante. Si può leggere da qualunque thread, anche a ogni fotogramma.</summary>
+        public (object? Token, TimeSpan Position, TimeSpan Duration, bool Playing, int Opening) Now
+        {
+            get
+            {
+                lock (_clockGate)
+                {
+                    var position = _clockPosition;
+                    if (_clockSeek is TimeSpan ahead) position = Within(ahead, _clockDuration);
+                    else if (_clockRunning) position += TimeSpan.FromSeconds((Stopwatch.GetTimestamp() - _clockStamp) / (double)Stopwatch.Frequency);
+                    if (_clockDuration > TimeSpan.Zero && position > _clockDuration) position = _clockDuration;
+                    return (_clockToken, position, _clockDuration, _clockRunning, _clockOpening);
+                }
+            }
+        }
+
+        /// <summary>Tutti gli ordini di avvio e di arresto sono stati eseguiti. Se no, ciò che dice <see cref="Now"/> sta per cambiare.</summary>
+        public bool IsSettled => Volatile.Read(ref _answered) == Volatile.Read(ref _asked);
+
+        /// <summary>Da 0 a 1, percepito: metà corsa suona circa la metà.</summary>
+        public float Volume
+        {
+            get => _volume;
+            set { _volume = Math.Max(0, Math.Min(1, value)); Order(ApplyGain); }
+        }
+
+        /// <returns>Il numero di questa apertura, che accompagna tutti gli avvisi che ne derivano.</returns>
+        public int Open(AudioSource source, TimeSpan start, bool play)
+        {
+            int request = Interlocked.Increment(ref _openRequests);
+            Command(() =>
+            {
+                if (request != Volatile.Read(ref _openRequests)) return; // superato da una scelta più recente
+                _opening = request;
+                OpenNow(source, start, play);
+            });
+            return request;
+        }
+
+        /// <summary>Il brano da attaccare in coda a quello in ascolto; nullo se non c'è.</summary>
+        public void SetNext(AudioSource? source) => Order(() =>
+        {
+            var attached = _segments.Count > 1 ? _segments[_segments.Count - 1] : null;
+            if (attached == null && IsSame(source, _next?.Path, _next?.Token)) return;
+            if (attached != null && IsSame(source, attached.Path, attached.Token)) { DropNext(); return; }
+            // Quello di prima è già in uscita: lo si toglie riprendendo da ciò che si sente adesso. Se manca un soffio non
+            // vale la pena: chi ascolta gli avvisi vedrà partire un brano che non aspettava, e rimedierà.
+            var (_, position, duration, _) = Measure();
+            bool replace = attached != null && duration - position > TimeSpan.FromMilliseconds(300);
+            if (replace) Detach();
+            DropNext();
+            _next = source; // prima di riprendere: l'uscita si riempie subito, e deve trovare già questo
+            if (!replace) return;
+            SeekNow(position);
+            Publish();
+        });
+
+        private static bool IsSame(AudioSource? source, string? path, object? token) => source?.Path == path && ReferenceEquals(source?.Token, token);
+
+        public void Play() => Command(PlayNow);
+        public void Pause() => Command(PauseNow);
+
+        /// <summary>L'orologio segna subito il punto nuovo, il motore ci arriva qualche istante dopo. Di più salti ravvicinati esegue l'ultimo.</summary>
+        public void Seek(TimeSpan position)
+        {
+            int request = Interlocked.Increment(ref _seekRequests);
+            lock (_clockGate) _clockSeek = position;
+            Order(() =>
+            {
+                if (request != Volatile.Read(ref _seekRequests)) return;
+                try { SeekNow(position); }
+                finally
+                {
+                    Publish();
+                    lock (_clockGate) if (request == Volatile.Read(ref _seekRequests)) _clockSeek = null;
+                }
+            });
+        }
+
+        public void Stop() => Command(StopNow);
+
+        /// <summary>
+        /// Esegue l'azione (di norma: sostituire il file) mentre nessun decodificatore lo tiene bloccato. La musica in
+        /// memoria copre l'attesa. L'azione avviene una volta sola, anche se intanto il motore si chiude. Da non chiamare
+        /// dal thread dell'interfaccia: aspetta che sia finita.
+        /// </summary>
+        public void WhileReleased(string path, Action action)
+        {
+            int taken = 0;
+            bool Take() => Interlocked.Exchange(ref taken, 1) == 0;
+            var done = new TaskCompletionSource<bool>();
+            Order(() =>
+            {
+                if (!Take()) return;
+                try
+                {
+                    foreach (var segment in _segments)
+                        if (string.Equals(segment.Path, path, StringComparison.OrdinalIgnoreCase)) segment.Decoder.Release();
+                    if (_nextOpening != null && string.Equals(_next?.Path, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var next = _next;
+                        try { _nextOpening.Wait(); } catch (AggregateException) { }
+                        DropNext();
+                        _next = next; // si riaprirà al momento giusto
+                    }
+                    action();
+                    done.SetResult(true);
+                }
+                catch (Exception e) { done.SetException(e); }
+            });
+            while (!_disposed && !done.Task.IsCompleted) Task.WaitAny(new Task[] { done.Task }, 500);
+            if (_disposed && Take()) // il motore si è chiuso prima di arrivarci: il file è già libero
+            {
+                _thread.Join(2000);
+                action();
+                return;
+            }
+            done.Task.GetAwaiter().GetResult();
+        }
+
+        /// <summary>Un ordine che può avviare o fermare la musica. Quando è eseguito lo dice, anche se non è cambiato niente.</summary>
+        private void Command(Action action)
+        {
+            Interlocked.Increment(ref _asked);
+            Order(() =>
+            {
+                try { action(); }
+                finally { Publish(); Interlocked.Increment(ref _answered); } // chi trova tutto eseguito deve trovare anche l'orologio aggiornato
+                Raise(AudioEventKind.StateChanged);
+            });
+        }
+
+        private void Order(Action action)
+        {
+            if (_disposed) return;
+            _orders.Enqueue(action);
+            _wake.Set();
+        }
+
+        private void Run()
+        {
+            while (!_disposed)
+            {
+                _wake.WaitOne(_playing ? NextWait() : Timeout.Infinite);
+                while (!_disposed && _orders.TryDequeue(out var order)) Guard(order);
+                if (_playing && !_disposed) Guard(Pump);
+                Publish();
+            }
+            CloseSegments();
+            DropNext();
+            _watcher?.Dispose();
+            CloseOutput();
+        }
+
+        private void Guard(Action action)
+        {
+            try { action(); }
+            catch (AudioDeviceException) { LoseDevice(); }
+        }
+
+        private int NextWait()
+        {
+            // Di norma pochi risvegli al secondo; vicino a un confine tra brani si è puntuali.
+            if (_output == null) return 200;
+            long played = _written - SafeQueued();
+            long boundary = _segments.Count > 1 ? _segments[1].StartFrame : _sourceEnded ? _written : long.MaxValue;
+            if (boundary == long.MaxValue) return 200;
+            return (int)Math.Max(1, Math.Min(200, (boundary - played) * 1000 / _output.SampleRate));
+        }
+
+        private int SafeQueued()
+        {
+            try { return _output?.QueuedFrames ?? 0; }
+            catch (AudioDeviceException) { return 0; }
+        }
+
+        private void OpenNow(AudioSource source, TimeSpan start, bool play)
+        {
+            FadeTo(0, 30);
+            _output?.Stop();
+            CloseSegments();
+            DropNext();
+            _playing = false;
+
+            AudioDecoder decoder;
+            try
+            {
+                decoder = AudioDecoder.Open(source.Path);
+                if (start > TimeSpan.Zero && start < decoder.Duration) decoder.Seek(start);
+                else start = TimeSpan.Zero;
+            }
+            catch (Exception e) when (IsFileProblem(e))
+            {
+                Raise(AudioEventKind.Failed, source.Token, e);
+                return;
+            }
+            Begin(source.Token, source.Path, decoder, start);
+            Publish();
+            Raise(AudioEventKind.TrackStarted, source.Token);
+            if (play) PlayNow();
+        }
+
+        /// <summary>Riparte da zero con questo decodificatore: svuota l'uscita e la prepara.</summary>
+        private void Begin(object token, string path, AudioDecoder decoder, TimeSpan position)
+        {
+            _segments.Clear();
+            _segments.Add(new Segment { Token = token, Path = path, Decoder = decoder, StartFrame = 0, StartTime = position });
+            _written = 0;
+            _sourceEnded = false;
+            _rampFrames = decoder.SampleRate / 200; // 5 ms: abbastanza per non sentire uno schiocco
+            if (_output != null && _output.SampleRate != decoder.SampleRate) CloseOutput();
+            _output?.Clear();
+        }
+
+        private void PlayNow()
+        {
+            if (_segments.Count == 0 || _playing) return;
+            _playing = true; // prima di cercare un'uscita: se non c'è, chi ha premuto play deve saperlo
+            EnsureOutput();
+            Pump();
+            _fade = 0;
+            ApplyGain();
+            _output!.Start();
+            Publish();
+            FadeTo(1, 60);
+        }
+
+        private void PauseNow()
+        {
+            if (!_playing) return;
+            Publish(running: false);
+            FadeTo(0, 80);
+            _output?.Stop();
+            _playing = false;
+        }
+
+        private void SeekNow(TimeSpan position)
+        {
+            if (_segments.Count == 0) return;
+            var current = _segments[0];
+            position = Within(position, current.Decoder.Duration);
+
+            bool resume = _playing;
+            if (resume) { FadeTo(0, 30); _output!.Stop(); }
+            Detach();
+            try { current.Decoder.Seek(position); }
+            catch (Exception e) when (IsFileProblem(e)) { Fail(current.Token, e); return; }
+            Begin(current.Token, current.Path, current.Decoder, position);
+            if (!resume) return;
+            EnsureOutput();
+            Pump();
+            _output!.Start();
+            FadeTo(1, 20);
+        }
+
+        /// <summary>Un salto non finisce mai oltre la fine: resta sempre qualcosa da sentire.</summary>
+        private static TimeSpan Within(TimeSpan position, TimeSpan duration)
+        {
+            var last = duration - TimeSpan.FromMilliseconds(200);
+            if (last > TimeSpan.Zero && position > last) position = last;
+            return position < TimeSpan.Zero ? TimeSpan.Zero : position;
+        }
+
+        private void StopNow()
+        {
+            if (_playing) { FadeTo(0, 60); _output?.Stop(); }
+            _playing = false;
+            CloseSegments();
+            DropNext();
+            Publish();
+        }
+
+        /// <summary>Riempie il buffer e segnala i passaggi di brano nel momento in cui si sentono.</summary>
+        private void Pump()
+        {
+            if (_output == null || _segments.Count == 0) return;
+            int free = _output.BufferFrames - _output.QueuedFrames;
+            while (free > 0 && !_sourceEnded)
+            {
+                var segment = _segments[_segments.Count - 1];
+                int frames;
+                try { frames = segment.Decoder.Read(_chunk, 0, Math.Min(free, ChunkFrames) * AudioDecoder.Channels) / AudioDecoder.Channels; }
+                catch (Exception e) when (IsFileProblem(e))
+                {
+                    Raise(AudioEventKind.Failed, segment.Token, e);
+                    frames = 0;
+                }
+                if (frames == 0)
+                {
+                    if (!AttachNext()) _sourceEnded = true;
+                    continue;
+                }
+                if (_rampFrames > 0) Ramp(frames);
+                _output.Write(_chunk, frames);
+                _written += frames;
+                free -= frames;
+            }
+
+            long played = _written - _output.QueuedFrames;
+            while (_segments.Count > 1 && played >= _segments[1].StartFrame)
+            {
+                _segments[0].Decoder.Dispose();
+                _segments.RemoveAt(0);
+                Publish();
+                Raise(AudioEventKind.TrackStarted, _segments[0].Token);
+            }
+
+            if (_sourceEnded && _output.QueuedFrames == 0) FinishSource();
+            else Preload();
+        }
+
+        private void Preload()
+        {
+            if (_next == null || _nextOpening != null || _segments.Count != 1) return;
+            var (_, position, duration, _) = Measure();
+            if (duration > TimeSpan.Zero && duration - position > PreloadBefore) return;
+            string path = _next.Path;
+            _nextOpening = Task.Run(() => AudioDecoder.Open(path));
+        }
+
+        /// <summary>Attacca il prossimo brano al flusso, se ha la stessa frequenza. Altrimenti si passa da FinishSource.</summary>
+        private bool AttachNext()
+        {
+            var decoder = TakeNext(out var source);
+            if (decoder == null) return false;
+            if (decoder.SampleRate != _output!.SampleRate)
+            {
+                // Dischi diversi: serve un'altra uscita. Si tiene pronto e si parte appena il buffer si svuota.
+                _next = source;
+                _nextOpening = Task.FromResult(decoder);
+                return false;
+            }
+            _segments.Add(new Segment { Token = source!.Token, Path = source.Path, Decoder = decoder, StartFrame = _written });
+            return true;
+        }
+
+        private AudioDecoder? TakeNext(out AudioSource? source)
+        {
+            source = _next;
+            if (_next == null) return null;
+            string path = _next.Path;
+            var opening = _nextOpening ?? Task.Run(() => AudioDecoder.Open(path));
+            _next = null;
+            _nextOpening = null;
+            try { return opening.GetAwaiter().GetResult(); }
+            catch (Exception e) when (IsFileProblem(e))
+            {
+                Raise(AudioEventKind.Failed, source!.Token, e);
+                return null;
+            }
+        }
+
+        private void FinishSource()
+        {
+            _output!.Stop();
+            _playing = false;
+            object last = _segments[0].Token;
+            var decoder = TakeNext(out var source);
+            CloseSegments();
+            if (decoder == null)
+            {
+                Publish();
+                Raise(AudioEventKind.Finished, last);
+                return;
+            }
+            Begin(source!.Token, source.Path, decoder, TimeSpan.Zero);
+            Publish();
+            Raise(AudioEventKind.TrackStarted, source.Token);
+            PlayNow();
+            Raise(AudioEventKind.StateChanged);
+        }
+
+        private void Fail(object token, Exception error)
+        {
+            _playing = false;
+            CloseSegments();
+            Publish();
+            Raise(AudioEventKind.Failed, token, error);
+        }
+
+        private void EnsureOutput()
+        {
+            if (_output != null) return;
+            _output = _createOutput(_segments[0].Decoder.SampleRate);
+            _fade = 1;
+            ApplyGain();
+            if (_output is WasapiOutput && _watcher == null)
+                _watcher = new AudioDeviceWatcher(id => Order(() => FollowDefault(id)), id => Order(() => DeviceGone(id)));
+        }
+
+        /// <summary>L'utente ha collegato o scelto un'altra uscita: la musica prosegue lì, dallo stesso punto.</summary>
+        private void FollowDefault(string id)
+        {
+            if (!(_output is WasapiOutput current) || current.DeviceId == id) return;
+            bool resume = _playing;
+            Rewind();
+            if (resume) PlayNow();
+        }
+
+        /// <summary>L'uscita in uso è sparita: meglio il silenzio che la musica improvvisa dagli altoparlanti.</summary>
+        private void DeviceGone(string id)
+        {
+            if (_output is WasapiOutput current && current.DeviceId == id) LoseDevice();
+        }
+
+        private void LoseDevice()
+        {
+            bool wasPlaying = _playing;
+            Rewind();
+            Publish();
+            if (wasPlaying) Raise(AudioEventKind.DeviceLost);
+            Raise(AudioEventKind.StateChanged);
+        }
+
+        /// <summary>Chiude l'uscita e riporta il decodificatore al punto ascoltato, pronto a ripartire altrove.</summary>
+        private void Rewind()
+        {
+            var now = Now;
+            _playing = false;
+            CloseOutput();
+            if (_segments.Count == 0) return;
+            var current = _segments[0];
+            Detach();
+            try { current.Decoder.Seek(now.Position); }
+            catch (Exception e) when (IsFileProblem(e)) { Fail(current.Token, e); return; }
+            Begin(current.Token, current.Path, current.Decoder, now.Position);
+        }
+
+        /// <summary>L'uscita si sta per svuotare. Se il prossimo brano ci era già entrato, torna tra quelli da attaccare.</summary>
+        private void Detach()
+        {
+            if (_segments.Count < 2) return;
+            var after = _segments[1];
+            for (int i = 1; i < _segments.Count; i++) _segments[i].Decoder.Dispose();
+            _segments.RemoveRange(1, _segments.Count - 1);
+            DropNext();
+            _next = new AudioSource(after.Path, after.Token);
+        }
+
+        private void Ramp(int frames)
+        {
+            int total = _segments[0].Decoder.SampleRate / 200;
+            for (int i = 0; i < frames && _rampFrames > 0; i++, _rampFrames--)
+            {
+                float gain = 1f - _rampFrames / (float)total;
+                _chunk[i * 2] *= gain;
+                _chunk[i * 2 + 1] *= gain;
+            }
+        }
+
+        private void FadeTo(float target, int milliseconds)
+        {
+            if (_output == null || !_playing) { _fade = target; ApplyGain(); return; }
+            float from = _fade;
+            var watch = Stopwatch.StartNew();
+            while (watch.ElapsedMilliseconds < milliseconds)
+            {
+                _fade = from + (target - from) * watch.ElapsedMilliseconds / milliseconds;
+                ApplyGain();
+                Thread.Sleep(5);
+            }
+            _fade = target;
+            ApplyGain();
+        }
+
+        private void ApplyGain() => _output?.SetGain(_volume * _volume * _fade);
+
+        private (object? Token, TimeSpan Position, TimeSpan Duration, long Played) Measure()
+        {
+            if (_segments.Count == 0) return default;
+            var current = _segments[0];
+            long played = Math.Max(0, _written - SafeQueued() - current.StartFrame);
+            var position = current.StartTime + TimeSpan.FromTicks(played * TimeSpan.TicksPerSecond / current.Decoder.SampleRate);
+            return (current.Token, position, current.Decoder.Duration, played);
+        }
+
+        private void Publish() => Publish(_playing);
+
+        private void Publish(bool running)
+        {
+            var (token, position, duration, _) = Measure();
+            lock (_clockGate)
+            {
+                _clockToken = token;
+                _clockPosition = position;
+                _clockDuration = duration;
+                _clockOpening = _opening;
+                _clockStamp = Stopwatch.GetTimestamp();
+                _clockRunning = running && token != null;
+            }
+        }
+
+        private void CloseSegments()
+        {
+            foreach (var segment in _segments) segment.Decoder.Dispose();
+            _segments.Clear();
+            _written = 0;
+        }
+
+        private void DropNext()
+        {
+            _next = null;
+            _nextOpening?.ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) t.Result.Dispose(); else _ = t.Exception; });
+            _nextOpening = null;
+        }
+
+        private void CloseOutput()
+        {
+            try { _output?.Dispose(); }
+            catch (AudioDeviceException) { }
+            _output = null;
+        }
+
+        /// <summary>Qualunque cosa vada storta decodificando riguarda quel file: si salta il brano, non si chiude Moosek.</summary>
+        private static bool IsFileProblem(Exception e) => !(e is AudioDeviceException);
+
+        private void Raise(AudioEventKind kind, object? token = null, Exception? error = null) =>
+            Raised?.Invoke(new AudioEvent(kind, _opening, token, error));
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _wake.Set();
+            _thread.Join(2000);
+        }
+    }
+}

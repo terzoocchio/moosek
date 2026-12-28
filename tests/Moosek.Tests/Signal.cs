@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Moosek.Audio;
+
+namespace Moosek.Tests
+{
+    /// <summary>Misure sui campioni decodificati e percorsi dei file di prova.</summary>
+    internal static class Signal
+    {
+        /// <summary>
+        /// I millisecondi di processore del tentativo più veloce, contati in cicli di questo thread: si misura quanto lavora il
+        /// codice, non quanto è occupato il computer.
+        /// </summary>
+        public static double Best(int times, System.Action work)
+        {
+            double mhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 2000));
+            return Enumerable.Range(0, times).Min(_ =>
+            {
+                QueryThreadCycleTime(GetCurrentThread(), out ulong before);
+                work();
+                QueryThreadCycleTime(GetCurrentThread(), out ulong after);
+                return (after - before) / mhz / 1000;
+            });
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+
+        public static string Sample(string name)
+        {
+            for (var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); dir != null; dir = dir.Parent)
+            {
+                string direct = Path.Combine(dir.FullName, "Samples", name);
+                if (File.Exists(direct)) return direct;
+            }
+            throw new FileNotFoundException("Campione di prova mancante: " + name);
+        }
+
+        /// <summary>Copia un campione in una cartella temporanea, così la prova può modificarlo.</summary>
+        public static string Copy(string name, string folder)
+        {
+            string target = Path.Combine(folder, name);
+            File.Copy(Sample(name), target, true);
+            return target;
+        }
+
+        /// <summary>Canale sinistro dell'intero file.</summary>
+        public static float[] DecodeLeft(string path)
+        {
+            using var decoder = AudioDecoder.Open(path);
+            return ReadLeft(decoder);
+        }
+
+        public static float[] ReadLeft(AudioDecoder decoder)
+        {
+            var all = new List<float>();
+            var buffer = new float[4096];
+            int n;
+            while ((n = decoder.Read(buffer, 0, buffer.Length)) > 0)
+                for (int i = 0; i < n; i += 2) all.Add(buffer[i]);
+            return all.ToArray();
+        }
+
+        /// <summary>Frequenza stimata contando i passaggi per lo zero, ignorando bordi e silenzi.</summary>
+        public static double Frequency(float[] samples, int rate)
+        {
+            int from = samples.Length / 4, to = samples.Length * 3 / 4, crossings = 0;
+            for (int i = from + 1; i < to; i++)
+                if (samples[i - 1] < 0 && samples[i] >= 0) crossings++;
+            return crossings / ((to - from) / (double)rate);
+        }
+
+        /// <summary>Trova dove, vicino a un punto, il segnale completo coincide con un frammento stereo.</summary>
+        public static int Locate(float[] full, float[] stereo, int near)
+        {
+            int best = -1;
+            double lowest = double.MaxValue;
+            for (int at = Math.Max(0, near - 12000); at < Math.Min(full.Length - 1200, near + 12000); at++)
+            {
+                double error = 0;
+                for (int i = 0; i < 400 && error < lowest; i++)
+                {
+                    double d = full[at + i] - stereo[i * 2];
+                    error += d * d;
+                }
+                if (error < lowest) { lowest = error; best = at; }
+            }
+            return best;
+        }
+
+        public static int PeakIndex(float[] samples)
+        {
+            int best = 0;
+            for (int i = 1; i < samples.Length; i++)
+                if (Math.Abs(samples[i]) > Math.Abs(samples[best])) best = i;
+            return best;
+        }
+    }
+
+    /// <summary>Cartella temporanea che sparisce a fine prova.</summary>
+    internal sealed class TempFolder : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "moosek-prova-" + Guid.NewGuid().ToString("N"));
+        public TempFolder() => Directory.CreateDirectory(Path);
+        public string File(string name) => System.IO.Path.Combine(Path, name);
+
+        public void Dispose()
+        {
+            Delete();
+            System.Threading.Tasks.Task.Delay(1000).ContinueWith(_ => Delete()); // un lavoro in sottofondo può finire dopo la sua prova e ricreare la cartella
+        }
+
+        private void Delete()
+        {
+            try { if (Directory.Exists(Path)) Directory.Delete(Path, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}

@@ -1,0 +1,52 @@
+<UserControl x:Class="Moosek.UI.CrateView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Moosek.UI" Focusable="False">
+    <Grid Background="{DynamicResource Ground}" ClipToBounds="True">
+        <Grid.RowDefinitions><RowDefinition Height="48" /><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+
+        <!-- Barra del titolo: ricerca, impostazioni, finestra -->
+        <DockPanel LastChildFill="False">
+            <Button x:Name="GearButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top" Margin="0,-1,144,0" WindowChrome.IsHitTestVisibleInChrome="True" ui:Hint.Text="Impostazioni (Ctrl+,)"><ui:Icon Glyph="{StaticResource IconGear}" Width="18" Height="18" /></Button>
+            <Grid x:Name="SearchPlace" Width="300" Height="36" Margin="24,6,0,0" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+                <ui:Icon Glyph="{StaticResource IconSearch}" Foreground="{DynamicResource Dim}" Width="18" Height="18" HorizontalAlignment="Left" />
+                <TextBox x:Name="SearchBox" Style="{StaticResource TextField}" Background="Transparent" BorderThickness="0" Padding="0" Tag="Cerca, o inizia a scrivere" FontSize="15" Margin="30,0,32,0" AutomationProperties.Name="Cerca nella libreria" />
+                <Button x:Name="ClearButton" Style="{StaticResource IconButton}" Width="28" Height="28" HorizontalAlignment="Right" ui:Hint.Text="Svuota la ricerca (Esc)" Visibility="Collapsed"><ui:Icon Glyph="{StaticResource IconClose}" Width="12" Height="12" /></Button>
+                <Rectangle x:Name="SearchLine" Height="2" VerticalAlignment="Bottom" Fill="{DynamicResource Accent}" Visibility="Collapsed" />
+            </Grid>
+        </DockPanel>
+
+        <!-- La navigazione è il titolo -->
+        <DockPanel x:Name="Navigation" Grid.Row="1" Margin="24,10,20,14" LastChildFill="False">
+            <DockPanel.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource TextTab}"><Setter Property="GroupName" Value="Sezione" /><Setter Property="Margin" Value="0,0,20,0" /><Setter Property="VerticalAlignment" Value="Bottom" /></Style></DockPanel.Resources>
+            <RadioButton x:Name="SongsTab" Content="Brani" />
+            <RadioButton x:Name="AlbumsTab" Content="Album" />
+            <RadioButton x:Name="ArtistsTab" Content="Artisti" />
+            <RadioButton x:Name="PlaylistsTab" Content="Playlist" />
+            <RadioButton x:Name="FixTab" FontSize="15" Margin="4,0,0,4" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <ui:Icon x:Name="FixIcon" Glyph="{StaticResource IconFix}" Width="16" Height="16" Visibility="Collapsed" />
+                    <TextBlock x:Name="FixLabel" Text="Da sistemare" />
+                    <TextBlock x:Name="FixCount" Margin="6,0,0,0" FontWeight="Normal" Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </RadioButton>
+            <Button x:Name="ShuffleButton" DockPanel.Dock="Right" Style="{StaticResource PillButton}" VerticalAlignment="Bottom" ui:Hint.Text="Riproduci a caso quello che vedi">
+                <StackPanel Orientation="Horizontal"><ui:Icon Glyph="{StaticResource IconShuffle}" Width="16" Height="16" /><TextBlock x:Name="ShuffleLabel" Text="A caso" Margin="8,0,0,0" /></StackPanel>
+            </Button>
+        </DockPanel>
+
+        <Grid x:Name="StageArea" Grid.Row="2" />
+
+        <!-- Avanzamento della prima lettura -->
+        <Rectangle x:Name="ScanBar" Grid.Row="2" Height="2" VerticalAlignment="Top" HorizontalAlignment="Left" Fill="{DynamicResource Accent}" Visibility="Collapsed" />
+
+        <!-- Fogli che entrano da destra -->
+        <Border x:Name="Veil" Grid.RowSpan="3" Background="{DynamicResource Ground}" Opacity="0" Visibility="Collapsed" />
+        <Border x:Name="SheetPlace" Grid.Row="1" Grid.RowSpan="2" HorizontalAlignment="Right" Background="{DynamicResource Ground}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0" Visibility="Collapsed">
+            <Border.RenderTransform><TranslateTransform x:Name="SheetSlide" /></Border.RenderTransform>
+        </Border>
+        <ui:Toast x:Name="Notices" Grid.RowSpan="3" />
+        <!-- Sopra a tutto: la finestra si deve poter chiudere anche con un foglio aperto -->
+        <ui:WindowButtons />
+    </Grid>
+</UserControl>

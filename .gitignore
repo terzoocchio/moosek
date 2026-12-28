@@ -1,0 +1,17 @@
+# Compilazione: di norma finisce in %LOCALAPPDATA%\Moosek-build, fuori da qui
+bin/
+obj/
+TestResults/
+
+# Impostazioni personali degli editor
+.vs/
+*.user
+.claude/settings.local.json
+
+# Windows e OneDrive
+desktop.ini
+Thumbs.db
+~$*
+
+# Python
+__pycache__/

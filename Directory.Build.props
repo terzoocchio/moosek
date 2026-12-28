@@ -1,0 +1,23 @@
+<Project>
+  <!-- bin e obj fuori da OneDrive: migliaia di file temporanei non vanno sincronizzati -->
+  <PropertyGroup>
+    <MoosekBuildName>$(MSBuildProjectName)</MoosekBuildName>
+    <!-- Compilando lo XAML, WPF crea un progetto gemello (Moosek_xyz_wpftmp) che deve trovare gli stessi pacchetti -->
+    <MoosekTwin Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">true</MoosekTwin>
+    <MoosekBuildName Condition="'$(MoosekTwin)' == 'true'">$(MSBuildProjectName.Substring(0, $(MSBuildProjectName.IndexOf('_'))))</MoosekBuildName>
+    <MoosekBuildRoot>$(LOCALAPPDATA)\Moosek-build\$(MoosekBuildName)\</MoosekBuildRoot>
+    <BaseIntermediateOutputPath>$(MoosekBuildRoot)obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MoosekBuildRoot)bin\</BaseOutputPath>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <TargetFramework>net48</TargetFramework>
+    <!-- Solo con il compilatore con cui è nato (SDK 3.1): quelli più recenti aggiungono avvisi, che non devono impedire di compilare -->
+    <TreatWarningsAsErrors Condition="$(MSBuildVersion.StartsWith('16.'))">true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <Import Project="$(BaseIntermediateOutputPath)$(MoosekBuildName).csproj.nuget.g.props" Condition="'$(MoosekTwin)' == 'true'" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
