@@ -17,7 +17,7 @@ Le prove automatiche passano tutte, ma queste cose hanno bisogno di orecchie, ma
 - [ ] **Volume uniforme.** Ascolta di fila una canzone registrata forte e una piano, da album diversi. Non deve venire voglia di toccare il volume.
 - [ ] **Equalizzatore** (`Ctrl+T`), con le tue cuffie e le tue casse: le regolazioni pronte ti convincono? Muovendo una banda la musica non deve fare schiocchi né distorcere.
 - [ ] **Dissolvenza:** scegli 6 secondi e ascolta di fila due canzoni di dischi diversi.
-- [ ] **Aggiornamento** dalla 1.1 con il nuovo `Moosek-Setup.exe`: si riapre da solo, con le tue playlist e le tue impostazioni.
+- [x] **Aggiornamento** dalla 1.1 con il nuovo `Moosek-Setup.exe`: fatto il 30 dicembre sulla copia installata, che si è riaperta con le impostazioni di prima.
 - [ ] **Cuffie staccate** mentre suona: la musica va in pausa, non esce dalle casse.
 - [ ] **Uscita scelta** dal pulsante con i due cursori: stacca quel dispositivo, premi play (suona da quella di Windows), riattaccalo: la musica ci torna.
 - [ ] **Trascinamento** da Esplora file: una cartella si aggiunge alla libreria, un file suona, una playlist si aggiunge.
@@ -32,7 +32,7 @@ I limiti già noti sono in fondo al [progetto](superpowers/specs/2026-12-27-moos
 
 ## Migliorie possibili
 
-Le otto proposte con la 1.1 sono tutte nella 1.2, insieme all'equalizzatore. Scrivi le prossime nei tuoi appunti.
+Le otto proposte con la 1.1 sono tutte nella 1.2, insieme all'equalizzatore. Per macOS vedi [macos.md](macos.md). Scrivi le prossime nei tuoi appunti.
 
 **Solo se un giorno lo dai ad altri**
 

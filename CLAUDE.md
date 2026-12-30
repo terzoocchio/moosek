@@ -6,6 +6,8 @@ Moosek è un lettore musicale per Windows: un exe solo, WPF su .NET Framework 4.
 
 - [README.md](README.md): che cosa fa, per chi lo usa.
 - [docs/superpowers/specs/2026-12-27-moosek-design.md](docs/superpowers/specs/2026-12-27-moosek-design.md): come si comporta e perché. Va letto prima di cambiare un comportamento e aggiornato insieme al codice.
+- [social/testi.md](social/testi.md): immagini e testi per i social. Le immagini le rifà `strumenti/social.py` dalle schermate di `foto\social`, copiate in `social/schermate`.
+- [docs/macos.md](docs/macos.md): perché non c'è un DMG e che cosa servirebbe.
 - [docs/prossimi-passi.md](docs/prossimi-passi.md): che cosa resta da provare dal vero, gli appunti dell'utente, le migliorie possibili.
 
 ## Comandi
