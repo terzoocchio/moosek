@@ -74,6 +74,7 @@ namespace Moosek
             Player.Queue.Repeat = Settings.Repeat == "uno" ? RepeatMode.One : Settings.Repeat == "tutto" ? RepeatMode.All : RepeatMode.None;
             Player.Volume = Settings.Volume;
             Player.Engine.Device = Settings.Output;
+            TuneEqualizer();
             Continuation.IsOn = Settings.KeepPlaying;
             Player.TrackChanged += () => { if (_restored) SaveSession(wait: false); };
             Library.Moved += Playlists.FilesMoved;
@@ -89,6 +90,8 @@ namespace Moosek
             LoadPlaylists();
             Library.Start();
         }
+
+        public void TuneEqualizer() => Player.Engine.Equalize(Settings.Equalizer ? EqualizerPresets.Parse(Settings.Bands) : null);
 
         /// <summary>Chi suona e chi misura conosce i file per percorso, e può averne bisogno in ogni momento.</summary>
         private void Follow(IReadOnlyList<(string From, string To)> moves)

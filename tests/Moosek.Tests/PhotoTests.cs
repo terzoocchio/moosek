@@ -70,6 +70,10 @@ namespace Moosek.Tests
             await Shot(theme, "06 modifica");
             Window.OpenSheet(new SettingsSheet(Shell));
             await Shot(theme, "07 impostazioni");
+            Shell.SetBands(new double[] { 4, 3, 2, 0, -1, -1, 1, 2, 3, 3 });
+            Window.OpenSheet(new EqualizerSheet(Shell));
+            await Shot(theme, "07 equalizzatore");
+            Shell.SetEqualizer(false);
             Window.CloseSheet();
             Sleeve.QueueTab.IsChecked = true;
             await Shot(theme, "08 coda");

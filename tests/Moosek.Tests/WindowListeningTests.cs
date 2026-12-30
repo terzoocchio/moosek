@@ -53,7 +53,7 @@ namespace Moosek.Tests
             await Settle();
             Assert.Equal((true, true), (Core.Leveler.IsOn, Core.Continuation.IsOn));
             var menu = Menus.ForListening(Shell);
-            Assert.Equal(new[] { "Ferma la musica", "Uscita audio", "Volume uniforme", "Continua con brani simili" }, Names(menu));
+            Assert.Equal(new[] { "Ferma la musica", "Uscita audio", "Equalizzatore, spento", "Volume uniforme", "Continua con brani simili" }, Names(menu));
             Assert.True(Entry(menu, "Volume uniforme").IsChecked && Entry(menu, "Continua con brani simili").IsChecked && Entry(Entry(menu, "Uscita audio"), "Quella di Windows").IsChecked);
 
             Choose("Volume uniforme");
@@ -82,6 +82,34 @@ namespace Moosek.Tests
             Assert.True(gone.IsChecked && !gone.IsEnabled && !Entry(outputs, "Quella di Windows").IsChecked);
             Choose("Uscita audio", "Quella di Windows");
             Assert.Equal(("", ""), (Player.Engine.Device, Settings.Load(AppPaths.Settings).Output));
+        });
+
+        [Fact]
+        public void L_equalizzatore_si_regola_dal_foglio_e_si_ricorda() => Run(async () =>
+        {
+            Song("Alba.mp3", "Alba", "Tizio");
+            await Open(1);
+            Choose("Equalizzatore, spento");
+            await Settle();
+            var sheet = (EqualizerSheet)Field<ISheet>(Crate, "_sheet");
+            var bands = Field<List<Slider>>(sheet, "_bands");
+            var presets = Field<List<RadioButton>>(sheet, "_presets");
+            Assert.Equal((10, "Piatto"), (bands.Count, presets.Single(p => p.IsChecked == true).Content));
+            Assert.True(bands.All(b => b.ActualHeight > 100));
+
+            presets.Single(p => (string)p.Content == "Rock").IsChecked = true;
+            Assert.Equal((true, 4.0), (Shell.Settings.Equalizer, bands[0].Value)); // chi sceglie una curva la vuole sentire
+            Entry(Menus.ForListening(Shell), "Equalizzatore, Rock");
+
+            bands[5].Value = -7.5;
+            Assert.DoesNotContain(presets, p => p.IsChecked == true);
+            await Until(() => Shell.Settings.Bands == "4 3 2 0 -1 -7.5 1 2 3 3", "la banda spostata si salva");
+            bands[5].Value = 2;
+            Window.CloseSheet(); // chi chiude subito non perde l'ultimo ritocco
+            Assert.Equal("4 3 2 0 -1 2 1 2 3 3", Settings.Load(AppPaths.Settings).Bands);
+            Shell.SetEqualizer(false);
+            var saved = Settings.Load(AppPaths.Settings);
+            Assert.Equal((false, "4 3 2 0 -1 2 1 2 3 3"), (saved.Equalizer, saved.Bands));
         });
 
         [Fact]

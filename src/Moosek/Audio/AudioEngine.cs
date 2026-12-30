@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -84,11 +85,13 @@ namespace Moosek.Audio
         private AudioSource? _next;
         private Task<AudioDecoder>? _nextOpening;
         private int _opening;
+        private double[] _curve = new double[0]; // i decibel di ogni banda; vuoto: equalizzatore spento
+        private Equalizer? _equalizer;
 
         private volatile bool _disposed;
         private volatile float _volume = 1;
         private volatile string _device = "";
-        private int _openRequests, _seekRequests;
+        private int _openRequests, _seekRequests, _curveRequests;
         private int _asked, _answered; // ordini che avviano o fermano la musica: dati ed eseguiti
 
         private readonly object _clockGate = new object();
@@ -154,6 +157,28 @@ namespace Moosek.Audio
                 Order(MoveOutput);
             }
         }
+
+        /// <summary>
+        /// I decibel di ogni banda; nullo o tutti a zero spegne l'equalizzatore. Ciò che è già in uscita si rifà dal punto che si
+        /// sente adesso, così la differenza arriva subito. Di più modifiche ravvicinate vale l'ultima.
+        /// </summary>
+        public void Equalize(IReadOnlyList<double>? gains)
+        {
+            var curve = gains == null || Equalizer.IsFlat(gains) ? new double[0] : gains.ToArray();
+            int request = Interlocked.Increment(ref _curveRequests);
+            Order(() =>
+            {
+                if (request != Volatile.Read(ref _curveRequests) || curve.SequenceEqual(_curve)) return;
+                _curve = curve;
+                if (_segments.Count == 0) return;
+                var (_, position, duration, _) = Measure();
+                if (_output != null && duration - position > TimeSpan.FromMilliseconds(300)) SeekNow(position);
+                else TuneEqualizer(); // il brano sta finendo: vale da ciò che si deve ancora leggere
+                Publish();
+            });
+        }
+
+        private void TuneEqualizer() => _equalizer = _curve.Length == 0 || _segments.Count == 0 ? null : new Equalizer(_curve, _segments[0].Decoder.SampleRate);
 
         /// <summary>I livelli possono essere cambiati: si richiedono, e ciò che suona ci arriva con dolcezza.</summary>
         public void Relevel() => Order(() =>
@@ -365,6 +390,7 @@ namespace Moosek.Audio
             segment.Level = segment.Goal;
             _segments.Clear();
             _segments.Add(segment);
+            TuneEqualizer();
             _written = 0;
             _sourceEnded = false;
             _rampFrames = segment.Decoder.SampleRate / 200; // 5 ms: abbastanza per non sentire uno schiocco
@@ -452,6 +478,7 @@ namespace Moosek.Audio
                 }
                 if (_rampFrames > 0) Ramp(frames);
                 if (segment.Level != 1 || segment.Goal != 1) SetLevel(segment, frames);
+                _equalizer?.Run(_chunk, frames);
                 _output.Write(_chunk, frames);
                 _written += frames;
                 free -= frames;

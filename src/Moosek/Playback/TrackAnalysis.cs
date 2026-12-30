@@ -10,7 +10,7 @@ namespace Moosek.Playback
 {
     /// <summary>
     /// Legge i brani prima di chi li ascolta, per disegnarne la forma e sapere quanto suonano forte. Uno alla volta, con
-    /// poca precedenza, e soltanto quelli che servono adesso: la libreria intera non si passa mai.
+    /// poca precedenza tranne quello che si sta ascoltando, e soltanto quelli che servono adesso: la libreria intera non si passa mai.
     /// </summary>
     internal sealed class TrackAnalysis : IDisposable
     {
@@ -101,16 +101,16 @@ namespace Moosek.Playback
                     _cancel = new CancellationTokenSource();
                     cancel = _cancel.Token;
                 }
-                Listen(path, cancel);
+                Listen(path, cancel, urgent: path == wanted[0]);
                 lock (_gate) _running = null;
             }
         }
 
-        private void Listen(string path, CancellationToken cancel)
+        private void Listen(string path, CancellationToken cancel, bool urgent)
         {
             var thread = Thread.CurrentThread;
             var priority = thread.Priority;
-            thread.Priority = ThreadPriority.BelowNormal;
+            thread.Priority = urgent ? ThreadPriority.Normal : ThreadPriority.BelowNormal; // la forma di ciò che si ascolta deve arrivare anche a computer pieno
             try
             {
                 bool drawn = Find(path) != null; // salvata dalla prima versione: si vede già, non deve ricrescere

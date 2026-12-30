@@ -35,6 +35,7 @@ namespace Moosek.UI
                     case Key.F: if (_mini) return true; ShowCrate(); Crate.StartSearch(""); return true;
                     case Key.L: RevealCurrent(); return true;
                     case Key.M: ToggleMini(); return true;
+                    case Key.T: OpenSheet(new EqualizerSheet(_shell)); return true;
                     case Key.OemComma: OpenSheet(new SettingsSheet(_shell)); return true;
                     case Key.Up: player.Volume = Math.Min(1, player.Volume + 0.05); return true;
                     case Key.Down: player.Volume = Math.Max(0, player.Volume - 0.05); return true;

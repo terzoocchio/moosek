@@ -89,6 +89,7 @@ namespace Moosek.UI
             var output = Item("Uscita audio", "VolumeHigh", null);
             Outputs(output, shell);
             menu.Items.Add(output);
+            menu.Items.Add(Item("Equalizzatore", "Equalizer", () => shell.Stage.OpenSheet(new EqualizerSheet(shell)), "Ctrl+T", detail: shell.Settings.Equalizer ? EqualizerPresets.NameOf(EqualizerPresets.Parse(shell.Settings.Bands)) ?? "su misura" : "spento"));
             menu.Items.Add(new Separator());
             menu.Items.Add(Toggle("Volume uniforme", shell.Settings.EvenVolume, shell.SetEvenVolume));
             menu.Items.Add(Toggle("Continua con brani simili", shell.Settings.KeepPlaying, shell.SetKeepPlaying));

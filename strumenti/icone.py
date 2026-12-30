@@ -4,7 +4,8 @@ names=dict(Play='fill/play-fill',Pause='fill/pause-fill',Next='fill/skip-forward
  Lyrics='bold/microphone-stage-bold',Queue='bold/queue-bold',Search='bold/magnifying-glass-bold',Gear='bold/gear-six-bold',Close='bold/x-bold',Minimize='regular/minus',Maximize='regular/square',CloseWindow='regular/x',Restore='regular/copy',
  VolumeHigh='fill/speaker-high-fill',VolumeLow='fill/speaker-low-fill',VolumeOff='fill/speaker-x-fill',More='bold/dots-three-bold',Plus='bold/plus-bold',Edit='bold/pencil-simple-bold',Folder='bold/folder-open-bold',Trash='bold/trash-bold',
  Back='bold/arrow-left-bold',Right='bold/caret-right-bold',Down='bold/caret-down-bold',Up='bold/caret-up-bold',Check='bold/check-bold',Warning='bold/warning-circle-bold',Notes='fill/music-notes-fill',Image='bold/image-bold',Expand='bold/arrows-out-bold',Shrink='bold/arrows-in-bold',Mini='bold/picture-in-picture-bold',
- Cloud='bold/cloud-arrow-down-bold',Undo='bold/arrow-counter-clockwise-bold',Playlist='bold/playlist-bold',Fix='bold/wrench-bold',Next1='bold/arrow-bend-down-right-bold',Options='bold/sliders-horizontal-bold',Moon='fill/moon-fill')
+ Cloud='bold/cloud-arrow-down-bold',Undo='bold/arrow-counter-clockwise-bold',Playlist='bold/playlist-bold',Fix='bold/wrench-bold',Next1='bold/arrow-bend-down-right-bold',Options='bold/sliders-horizontal-bold',Moon='fill/moon-fill',
+ Equalizer='bold/faders-bold',Heart='bold/heart-bold',HeartFull='fill/heart-fill',Filter='bold/funnel-bold')
 def norm(d):
     # numeri e comandi separati in modo esplicito: il lettore di WPF è meno tollerante di quello SVG
     t=re.findall(r'[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?',d); res=[]; cmd=None; k=0

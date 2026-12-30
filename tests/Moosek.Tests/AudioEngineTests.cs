@@ -55,10 +55,11 @@ namespace Moosek.Tests
         private readonly List<FakeOutput> _outputs = new List<FakeOutput>();
         private readonly BlockingCollection<AudioEvent> _events = new BlockingCollection<AudioEvent>();
         private readonly AudioEngine _engine;
+        private int _speed = 20;
 
         public AudioEngineTests()
         {
-            _engine = new AudioEngine(rate => { var o = new FakeOutput(rate, _heard); _outputs.Add(o); return o; });
+            _engine = new AudioEngine(rate => { var o = new FakeOutput(rate, _heard) { Speed = _speed }; _outputs.Add(o); return o; });
             _engine.Raised += e => _events.Add(e);
         }
 
@@ -87,6 +88,51 @@ namespace Moosek.Tests
             Assert.Equal(88200, heard.Length);
             for (int i = 1000; i < 88000; i++)
                 Assert.True(Math.Abs(heard[i] - 0.125 / Math.Sqrt(2) * Math.Sin(2 * Math.PI * i / 100.0)) < 0.001, "discontinuità al campione " + i);
+        }
+
+        [Fact]
+        public void Con_l_equalizzatore_i_brani_restano_attaccati()
+        {
+            _engine.Equalize(new double[] { 0, 0, 0, 6, 0, 0, 0, 0, 0, 0 });
+            _engine.Open(new AudioSource(Signal.Sample("parte1.flac"), "A"), TimeSpan.Zero, true);
+            _engine.SetNext(new AudioSource(Signal.Sample("parte2.flac"), "B"));
+            Wait(AudioEventKind.Finished);
+
+            var heard = Heard();
+            Assert.Equal(88200, heard.Length);
+            // Un tono resta un tono: ogni campione è legato ai due vicini. Uno schiocco tra i brani romperebbe la regola.
+            double twice = 2 * Math.Cos(2 * Math.PI / 100);
+            for (int i = 20000; i < 80000; i++) Assert.True(Math.Abs(heard[i + 1] + heard[i - 1] - twice * heard[i]) < 0.001, "discontinuità al campione " + i);
+        }
+
+        [Fact]
+        public void Cambiare_l_equalizzatore_si_sente_subito_e_non_sposta_il_punto()
+        {
+            _speed = 1; // come dal vero: l'uscita resta piena, e quando si cambia c'è qualcosa da buttare
+            _engine.Open(new AudioSource(Signal.Sample("variabile.flac"), "A"), TimeSpan.FromSeconds(5), true);
+            Until(() => _engine.IsSettled && Heard().Length > 1000);
+            _engine.Pause();
+            Until(() => _engine.IsSettled);
+            Assert.True(_outputs[0].QueuedFrames > 0);
+            var before = _engine.Now.Position;
+            _engine.Equalize(new double[] { -12, -12, -12, -12, -12, -12, -12, -12, -12, -12 });
+            Until(() => _outputs[0].QueuedFrames == 0); // ciò che era pronto con i suoni di prima è stato buttato
+            Assert.InRange((_engine.Now.Position - before).TotalMilliseconds, -1, 1);
+            int heard = Heard().Length;
+            _engine.Play();
+            Until(() => Heard().Length > heard + 5000);
+            var full = Signal.DecodeLeft(Signal.Sample("variabile.flac"));
+            int at = (int)Math.Round(before.TotalSeconds * 44100);
+            var expected = full.Skip(at).Take(5000).SelectMany(v => new[] { v, v }).ToArray();
+            new Equalizer(Enumerable.Repeat(-12.0, 10).ToArray(), 44100).Run(expected, 5000);
+            var played = Heard();
+            for (int i = 3000; i < 5000; i++) Assert.InRange(played[heard + i] - expected[i * 2], -0.002, 0.002); // l'inizio no: lì la musica rientra piano
+        }
+
+        private static void Until(Func<bool> condition)
+        {
+            var limit = Stopwatch.StartNew();
+            while (!condition()) { Assert.True(limit.ElapsedMilliseconds < 60000, "non è successo"); Thread.Sleep(5); }
         }
 
         [Fact]

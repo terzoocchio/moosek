@@ -25,6 +25,9 @@ namespace Moosek
 
         /// <summary>Tutti i brani allo stesso livello.</summary>
         public bool EvenVolume { get; set; } = true;
+        public bool Equalizer { get; set; }
+        /// <summary>I decibel delle dieci bande. Restano anche a equalizzatore spento.</summary>
+        public string Bands { get; set; } = "";
         /// <summary>Finita la coda, si prosegue con brani simili.</summary>
         public bool KeepPlaying { get; set; } = true;
         /// <summary>L'uscita audio scelta e il suo nome, da mostrare anche quando è scollegata. Vuoti: quella di Windows.</summary>

@@ -27,6 +27,7 @@ namespace Moosek.UI
             ("Ctrl+1, 2, 3, 4 o 5", "Brani, album, artisti, playlist, da sistemare"),
             ("Ctrl+L", "Vai al brano in ascolto"),
             ("Ctrl+M", "Mini-player"),
+            ("Ctrl+T", "Equalizzatore"),
             ("F11", "Copertina e testo a tutta finestra"),
             ("Esc", "Indietro")
         };
@@ -76,6 +77,7 @@ namespace Moosek.UI
             output.Children.Add(_output);
             _output.HorizontalAlignment = HorizontalAlignment.Left;
             foreach (var part in new UIElement[] { _even, _goOn, output }) _body.Children.Add(part);
+            _body.Children.Add(Command("Equalizzatore", () => shell.Stage.OpenSheet(new EqualizerSheet(shell))));
             shell.OptionsChanged += ShowOptions;
 
             Title("Aspetto");

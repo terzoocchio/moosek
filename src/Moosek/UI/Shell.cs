@@ -112,6 +112,21 @@ namespace Moosek.UI
             OptionsChanged?.Invoke();
         }
 
+        public void SetEqualizer(bool on)
+        {
+            Settings.Equalizer = on;
+            Core.TuneEqualizer();
+            Settings.Save();
+            OptionsChanged?.Invoke();
+        }
+
+        /// <summary>I decibel delle dieci bande. Chi le tocca vuole sentirle: l'equalizzatore si accende.</summary>
+        public void SetBands(IReadOnlyList<double> gains)
+        {
+            Settings.Bands = EqualizerPresets.Write(gains);
+            SetEqualizer(true);
+        }
+
         /// <summary>Finita la coda, si continua con brani simili.</summary>
         public void SetKeepPlaying(bool on)
         {

@@ -81,6 +81,21 @@ namespace Moosek.Tests
         }
 
         [Fact]
+        public void Solo_il_brano_in_ascolto_ha_la_precedenza_normale()
+        {
+            var seen = new List<(string File, ThreadPriority Priority)>();
+            using var analysis = new TrackAnalysis(new AnalysisCache(_temp.File("precedenze")), run => { lock (seen) seen.Add(("", Thread.CurrentThread.Priority)); _ui.Post(run); }, patience: 5);
+            int ready = 0;
+            analysis.Ready += (path, found) => ready++;
+            analysis.Want(new[] { Signal.Sample("tono.flac") }, start: true); // chi avvisa è il thread che sta leggendo
+            _ui.Until(() => ready == 1, "il primo");
+            lock (seen) { Assert.All(seen, s => Assert.Equal(ThreadPriority.Normal, s.Priority)); seen.Clear(); }
+            analysis.Want(new[] { Signal.Sample("tono.flac"), Signal.Sample("parte1.flac") }, start: true); // il primo si conosce già
+            _ui.Until(() => ready == 2, "il secondo");
+            lock (seen) Assert.All(seen, s => Assert.Equal(ThreadPriority.BelowNormal, s.Priority));
+        }
+
+        [Fact]
         public void Finche_non_si_ascolta_non_comincia()
         {
             _analysis.Want(new[] { Signal.Sample("tono.flac") }, start: false);
