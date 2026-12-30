@@ -19,7 +19,7 @@ namespace Moosek.Tags
                 int width = WidthOf(bytes);
                 if (width <= 0) return null;
                 using var stream = new MemoryStream(bytes);
-                return pixels > 0 && pixels < width ? Bitmap.DecodeToWidth(stream, pixels, BitmapInterpolationQuality.HighQuality) : new Bitmap(stream);
+                return pixels > 0 && pixels < width ? Bitmap.DecodeToWidth(stream, pixels, BitmapInterpolationMode.HighQuality) : new Bitmap(stream);
             }
             catch (Exception) { return null; }
         }
@@ -40,7 +40,7 @@ namespace Moosek.Tags
         internal static Bitmap Shrink(Bitmap image, int side)
         {
             int w = image.PixelSize.Width, h = image.PixelSize.Height;
-            return w <= side && h <= side ? image : image.CreateScaledBitmap(new PixelSize(Math.Min(w, side), Math.Min(h, side)), BitmapInterpolationQuality.MediumQuality);
+            return w <= side && h <= side ? image : image.CreateScaledBitmap(new PixelSize(Math.Min(w, side), Math.Min(h, side)), BitmapInterpolationMode.MediumQuality);
         }
 
         private static byte[] ToJpeg(Bitmap image, int quality)

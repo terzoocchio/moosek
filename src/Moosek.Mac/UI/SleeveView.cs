@@ -79,7 +79,7 @@ namespace Moosek.UI
 
             // Forma d'onda e tempi
             _wave.Sought += seconds => Player.Seek(TimeSpan.FromSeconds(seconds));
-            foreach (var time in new[] { _elapsed, _total }) time.FontFeatures = FontFeatureCollection.Parse("tnum");
+            foreach (var time in new[] { _elapsed, _total }) time.FontFeatures = new FontFeatureCollection { FontFeature.Parse("tnum") };
             var times = new DockPanel { Margin = new Thickness(0, 6, 0, 0), LastChildFill = false }.Fill(_elapsed.Dock(Dock.Left), _total.Dock(Dock.Right));
             var wave = new StackPanel { Margin = new Thickness(24, 18, 24, 0) }.Fill(_wave, times);
 
