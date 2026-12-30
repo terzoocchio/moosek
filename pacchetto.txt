@@ -1,0 +1,56 @@
+== Compilo Moosek 1.2.0 per arm64
+  Moosek.Mac -> /Users/runner/work/moosek/moosek/src/Moosek.Mac/bin/Release/net10.0/osx-arm64/Moosek.dll
+  Moosek.Mac -> /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/pub/
+/Users/runner/.nuget/packages/avalonia/11.3.24/lib/net8.0/Avalonia.DesignerSupport.dll : warning IL2104: Assembly 'Avalonia.DesignerSupport' produced trim warnings. For more information see https://aka.ms/il2104 [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+/Users/runner/.nuget/packages/taglibsharp/2.3.0/lib/netstandard2.0/TagLibSharp.dll : warning IL2104: Assembly 'TagLibSharp' produced trim warnings. For more information see https://aka.ms/il2104 [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/Info.plist: OK
+total 147648
+drwxr-xr-x  6 runner  staff       192 Dec 30 19:11 .
+drwxr-xr-x  5 runner  staff       160 Dec 30 19:11 ..
+-rwxr--r--  1 runner  staff   1506624 Dec 30 19:11 libAvaloniaNative.dylib
+-rwxr--r--  1 runner  staff   2922800 Dec 30 19:11 libHarfBuzzSharp.dylib
+-rwxr--r--  1 runner  staff  15116016 Dec 30 19:11 libSkiaSharp.dylib
+-rwxr-xr-x  1 runner  staff  56042439 Dec 30 19:11 Moosek
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app: replacing existing signature
+--prepared:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libAvaloniaNative.dylib
+--validated:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libAvaloniaNative.dylib
+--prepared:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libHarfBuzzSharp.dylib
+--validated:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libHarfBuzzSharp.dylib
+--prepared:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libSkiaSharp.dylib
+--validated:/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app/Contents/MacOS/libSkiaSharp.dylib
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app: valid on disk
+/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app: satisfies its Designated Requirement
+== Faccio il DMG
+created: /Users/runner/work/moosek/moosek/esito/Moosek-1.2.0-Apple-Silicon.dmg
+Checksumming Protective Master Boot Record (MBR : 0)…
+Protective Master Boot Record (MBR :: verified   CRC32 $B55B3585
+Checksumming GPT Header (Primary GPT Header : 1)…
+ GPT Header (Primary GPT Header : 1): verified   CRC32 $72713781
+Checksumming GPT Partition Data (Primary GPT Table : 2)…
+GPT Partition Data (Primary GPT Tabl: verified   CRC32 $EA161379
+Checksumming  (Apple_Free : 3)…
+                    (Apple_Free : 3): verified   CRC32 $00000000
+Checksumming disk image (Apple_HFS : 4)…
+          disk image (Apple_HFS : 4): verified   CRC32 $360E151B
+Checksumming  (Apple_Free : 5)…
+                    (Apple_Free : 5): verified   CRC32 $00000000
+Checksumming GPT Partition Data (Backup GPT Table : 6)…
+GPT Partition Data (Backup GPT Table: verified   CRC32 $EA161379
+Checksumming GPT Header (Backup GPT Header : 7)…
+  GPT Header (Backup GPT Header : 7): verified   CRC32 $C3310324
+verified   CRC32 $73E79C7E
+hdiutil: verify: checksum of "/Users/runner/work/moosek/moosek/esito/Moosek-1.2.0-Apple-Silicon.dmg" is VALID
+-rw-r--r--@ 1 runner  staff  32920227 Dec 30 19:11 /Users/runner/work/moosek/moosek/esito/Moosek-1.2.0-Apple-Silicon.dmg
+d93414601d33c6f0ac6caac6ca06833f2314e9d2e7fccc7a1ff9abceecbdff78  /Users/runner/work/moosek/moosek/esito/Moosek-1.2.0-Apple-Silicon.dmg
+ 72M	/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmp.zZMtHkAwj1/disco/Moosek.app
+== Provo l'app dal DMG
+L'app è aperta: 187616  23.1 (KB, % processore)
+tono
+strumenti/mac.sh: line 42:  6896 Terminated: 15          "$exe" --profilo "$profilo" "$musica/tono.mp3" "$musica/rumore.flac" > "$esito/app.txt" 2>&1
+Si è chiusa
+profilo/cache/testi/ad288d48bbd138b7.assente
+profilo/cache/forme/6b492b13712e34c6.wave
+profilo/cache/forme/e320474816ca7ca8.wave
+profilo/dati/sessione.json
+1
+== Finito
