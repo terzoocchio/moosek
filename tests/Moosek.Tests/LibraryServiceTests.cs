@@ -6,6 +6,11 @@ using System.IO;
 using System.Linq;
 using Moosek.Library;
 using Moosek.Tags;
+#if MAC
+using Avalonia.Media;
+#else
+using System.Windows.Media;
+#endif
 using Xunit;
 
 namespace Moosek.Tests
@@ -263,7 +268,7 @@ namespace Moosek.Tests
             Add(@"Album\CD2\2.m4a", title: "b", artist: "X", album: "A");
             Add(@"Mista\3.m4a", title: "c", artist: "X", album: "B");
             Add(@"Mista\4.m4a", title: "d", artist: "Y", album: "C");
-            var image = TagTests.Jpeg(20, 20, System.Windows.Media.Colors.Red);
+            var image = TagTests.Jpeg(20, 20, Colors.Red);
             foreach (string folder in new[] { "Album", "Mista" }) File.WriteAllBytes(Path.Combine(_music, folder, "Folder.jpg"), image);
             Scan();
             var covers = _library.Tracks.ToDictionary(t => t.Title, t => t.CoverFile.Length > 0 ? Path.GetFileName(Path.GetDirectoryName(t.CoverFile)) : "");

@@ -139,6 +139,7 @@ namespace Moosek.Tests
             return result;
         }
 
+#if !MAC // sul Mac è il sistema a tenere aperto un Moosek solo
         [Fact]
         public void Il_secondo_Moosek_passa_i_file_al_primo_e_si_ritira()
         {
@@ -170,5 +171,6 @@ namespace Moosek.Tests
             first.Join();
             Assert.True(Elsewhere(() => { using var next = SingleInstance.Claim(new string[0]); return next != null; }));
         }
+#endif
     }
 }

@@ -130,10 +130,12 @@ namespace Moosek.Tests
             Assert.Equal(new[] { @"Muse\Absolution (2003)\CD1\01 - A.mp3", @"Muse\Absolution (2003)\CD2\01 - B.mp3" }, Plan(true, T(@"x\cd1\a.mp3", "A", 1), T(@"x\cd 2\b.mp3", "B", 1)).OrderBy(p => p)); // lo dice la cartella
             Assert.Equal(new[] { @"x\1-01 - A.mp3", @"x\2-01 - B.mp3" }, Plan(false, T(@"x\a.mp3", "A", 1, disc: 1), T(@"x\b.mp3", "B", 1, disc: 2)));
 
+#if !MAC
             // Il file si chiama già come si deve, ma va nel suo disco: la riga lo dice.
             var tracks = new[] { T(@"Muse\Absolution (2003)\01 - A.mp3", "A", 1, disc: 1), T(@"Muse\Absolution (2003)\01 - B.mp3", "B", 1, disc: 2) };
             var row = new Moosek.UI.NameRow(FileNames.Plan(Catalog.Build(tracks), tracks, new[] { @"C:\M" }, folders: true).Groups.Single(), folder => folder);
             Assert.Equal(("01 - A.mp3", @"CD1\01 - A.mp3"), (row.Title, row.NewTitle));
+#endif
             Assert.Equal(new[] { @"Artisti vari\Pop (2003)\01 - A.mp3", @"Artisti vari\Pop (2003)\02 - B.mp3" }, Plan(true, T(@"x\a.mp3", "A", 1, album: "Pop"), T(@"x\b.mp3", "B", 2, "Blur", "Pop")));
             Assert.Empty(Plan(true, T(@"Artisti vari\Pop (2003)\01 - Muse - A.mp3", "A", 1, album: "Pop"), T(@"Artisti vari\Pop (2003)\02 - B.mp3", "B", 2, "Blur", "Pop"))); // in una raccolta il nome può dire anche chi suona
         }
