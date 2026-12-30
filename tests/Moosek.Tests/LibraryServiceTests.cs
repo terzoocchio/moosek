@@ -175,7 +175,9 @@ namespace Moosek.Tests
         {
             string drive = Path.GetPathRoot(_music)!;
             Assert.Equal(new[] { drive.TrimEnd('\\') }, FileWalker.Outermost(new[] { _music, drive }));
+#if !MAC
             Assert.Equal(new[] { drive.TrimEnd('\\') }, FileWalker.Outermost(new[] { drive.TrimEnd('\\') })); // "C:" da solo, per Windows, sarebbe la cartella corrente
+#endif
         }
 
         [Fact]

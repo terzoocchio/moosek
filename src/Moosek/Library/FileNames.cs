@@ -112,7 +112,7 @@ namespace Moosek.Library
                         foreach (var track in near)
                         {
                             int disc = DiscOf(track) is int own && own > 0 ? own : known.Count == 1 ? known[0] : 0;
-                            string folder = !move ? track.Folder : InItsPlace(track.Folder, target, disc, known.Count) ? target + track.Folder.Substring(target.Length) : discs && disc > 0 ? target + "\\CD" + disc : target, extension = Path.GetExtension(track.Path);
+                            string folder = !move ? track.Folder : InItsPlace(track.Folder, target, disc, known.Count) ? target + track.Folder.Substring(target.Length) : discs && disc > 0 ? target + Here.SlashText + "CD" + disc : target, extension = Path.GetExtension(track.Path);
                             int number = NumberOf(track);
                             string before = number == 0 ? "" : (!move && known.Count > 1 && disc > 0 ? disc + "-" : "") + number.ToString("00") + " - ";
                             string name = Placeholder.IsTitle(track.Title) || mixed && Placeholder.IsArtist(track.Artist) ? track.FileName
