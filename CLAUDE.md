@@ -91,6 +91,6 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 
 ## Versioni e consegna
 
-Il repository è solo locale. Ogni versione consegnata ha un'etichetta (`v1.0.0`, `v1.1.0`) e il commit contiene anche gli exe di `dist`, che fanno fede: ricompilando da zero gli stessi sorgenti esce un exe equivalente ma non identico, perché WPF scrive in ordine casuale alcuni riferimenti dentro lo XAML. Un'impronta diversa non vuol dire sorgenti diversi.
+Il repository è pubblico: `github.com/terzoocchio/moosek`, licenza MIT. I commit usano l'indirizzo anonimo di GitHub, mai quello vero, e nei file non vanno dati di chi usa Moosek. Ogni versione consegnata ha un'etichetta (`v1.0.0`, `v1.1.0`) e il commit contiene anche gli exe di `dist`, che fanno fede: ricompilando da zero gli stessi sorgenti esce un exe equivalente ma non identico, perché WPF scrive in ordine casuale alcuni riferimenti dentro lo XAML. Un'impronta diversa non vuol dire sorgenti diversi.
 
 Per consegnarne una nuova: si alza `<Version>` in `src/Moosek/Moosek.csproj` (un Moosek installato si aggiorna solo se il numero cresce), si esegue `compila.ps1 -Prove`, si aggiornano README, progetto e immagini, poi commit ed etichetta.
