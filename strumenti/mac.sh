@@ -43,5 +43,5 @@ kill -TERM $pid; sleep 2; kill -0 $pid 2>/dev/null && { echo "Non si è chiusa";
 find "$profilo" -type f | sed "s#$lavoro/##"
 errori=$(find "$profilo" "$HOME/Library" -name errori.txt 2>/dev/null | head -1)
 if [ -n "$errori" ]; then echo "== Errori annotati dall'app"; cat "$errori"; exit 1; fi
-cat "$esito/app.txt"
+grep -cE "org.skia.ganesh" "$esito/app.txt" || true
 echo "== Finito"

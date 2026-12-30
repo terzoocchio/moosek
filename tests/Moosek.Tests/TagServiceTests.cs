@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+#if MAC
+using Avalonia.Media;
+#else
 using System.Windows.Media;
+#endif
 using Moosek.Library;
 using Moosek.Tags;
 using Xunit;
@@ -226,10 +230,12 @@ namespace Moosek.Tests
             var track = new Track(path) { Modified = 1 };
             TagReader.Fill(track);
             var small = store.Thumb(track, 40)!;
-            Assert.Equal(40, small.PixelWidth);
+            Assert.Equal(40, Images.Size(small).Width);
+#if !MAC
             Assert.True(small.IsFrozen);
+#endif
             Assert.Single(Directory.GetFiles(temp.File("copertine")));
-            Assert.Equal(200, store.Thumb(track, 200)!.PixelWidth);
+            Assert.Equal(200, Images.Size(store.Thumb(track, 200)!).Width);
             Assert.Single(Directory.GetFiles(temp.File("copertine")));
             track.Modified = 2; // copertina cambiata
             store.Thumb(track, 40);
@@ -252,12 +258,8 @@ namespace Moosek.Tests
             var small = TagTests.Jpeg(300, 200, Colors.Red);
             Assert.Same(small, CoverStore.Prepare(small));
             var huge = CoverStore.Decode(CoverStore.Prepare(TagTests.Jpeg(2400, 1200, Colors.Red))!, 0)!;
-            Assert.Equal((1200, 600), (huge.PixelWidth, huge.PixelHeight));
-            var bitmap = new System.Windows.Media.Imaging.BmpBitmapEncoder();
-            bitmap.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(CoverStore.Decode(small, 0)!));
-            var stream = new MemoryStream();
-            bitmap.Save(stream);
-            Assert.Equal(new byte[] { 0xFF, 0xD8 }, CoverStore.Prepare(stream.ToArray())!.Take(2));
+            Assert.Equal((1200, 600), Images.Size(huge));
+            Assert.Equal(new byte[] { 0xFF, 0xD8 }, CoverStore.Prepare(Images.Bmp(300, 200, Colors.Red))!.Take(2));
             Assert.Null(CoverStore.Prepare(new byte[] { 1, 2, 3, 4, 5 }));
         }
 

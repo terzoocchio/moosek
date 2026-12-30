@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+#if MAC
+using Avalonia.Media;
+#else
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+#endif
 using Moosek.Audio;
 using Moosek.Library;
 using Moosek.Tags;
@@ -18,15 +21,7 @@ namespace Moosek.Tests
         private readonly TempFolder _temp = new TempFolder();
         public void Dispose() => _temp.Dispose();
 
-        internal static byte[] Jpeg(int width, int height, Color color)
-        {
-            var pixels = Enumerable.Repeat(new[] { color.B, color.G, color.R, (byte)255 }, width * height).SelectMany(p => p).ToArray();
-            var encoder = new JpegBitmapEncoder { QualityLevel = 90 };
-            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4)));
-            var stream = new MemoryStream();
-            encoder.Save(stream);
-            return stream.ToArray();
-        }
+        internal static byte[] Jpeg(int width, int height, Color color) => Images.Jpeg(width, height, color);
 
         private static Track Read(string path)
         {
