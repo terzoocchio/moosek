@@ -57,7 +57,7 @@ namespace Moosek.Tests
             foreach (var disc in Shelf.Select(line => line.Split('|')))
             {
                 string folder = Directory.CreateDirectory(Path.Combine(music, disc[1], disc[0])).FullName;
-                File.Copy(Signal.Sample(@"copertine\" + disc[0] + ".jpg"), Path.Combine(folder, "cover.jpg"));
+                File.Copy(Signal.Sample(Path.Combine("copertine", disc[0] + ".jpg")), Path.Combine(folder, "cover.jpg"));
                 int number = 0;
                 foreach (string title in disc[4].Split(';'))
                 {
@@ -87,9 +87,9 @@ namespace Moosek.Tests
             for (int number = 1; number <= 5; number++) Edit("Nebbia Fitta", "Luce bassa", number, new TagEdit { Genre = "Post Rock, Unknown" });
             Edit("Oreste Nardelli", "Mille passi", 4, new TagEdit { Album = "Il meglio di Oreste Nardelli", Number = 11, Year = 2019 });
             for (int number = 1; number <= 6; number++) Edit("Sirio Nove", "Moto ondoso", number, new TagEdit { Album = "Moto ondoso (CD1)" });
-            foreach (string cover in new[] { @"Aura Selvatica\Il giardino dei venti", @"Quartetto Brughiera\Domenica sera" }) File.Delete(Path.Combine(music, cover, "cover.jpg"));
+            foreach (string cover in new[] { Path.Combine("Aura Selvatica", "Il giardino dei venti"), Path.Combine("Quartetto Brughiera", "Domenica sera") }) File.Delete(Path.Combine(music, cover, "cover.jpg"));
 
-            string Art(string album) => Signal.Sample(@"copertine\" + album + ".jpg");
+            string Art(string album) => Signal.Sample(Path.Combine("copertine", album + ".jpg"));
             for (int number = 1; number <= 6; number++) Edit("Lidia Orsenigo", "Cartoline", number, new TagEdit { Cover = File.ReadAllBytes(Art(number == 5 ? "Sale" : "Cartoline")) });
 
             string album = Path.Combine(music, "Marta Verri", "Quasi estate");

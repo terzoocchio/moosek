@@ -225,29 +225,6 @@ namespace Moosek.Tests
         protected static string TitleInFile(string path) { var track = new Track(path); TagReader.Fill(track); return track.Title; }
     }
 
-    /// <summary>Un'uscita muta che consuma i campioni in tempo reale, come una scheda sonora.</summary>
-    internal sealed class SilentOutput : IAudioOutput
-    {
-        private readonly Stopwatch _clock = new Stopwatch();
-        private long _written, _base;
-        public SilentOutput(int rate) { SampleRate = rate; BufferFrames = rate; }
-        public int SampleRate { get; }
-        public int BufferFrames { get; }
-        public string DeviceId => "";
-        private long Played => Math.Min(_written, _base + (long)(_clock.Elapsed.TotalSeconds * SampleRate));
-        public int QueuedFrames => (int)(_written - Played);
-        public void Write(float[] stereo, int frames)
-        {
-            if (QueuedFrames == 0) { _base = _written; if (_clock.IsRunning) _clock.Restart(); }
-            _written += frames;
-        }
-        public void Start() => _clock.Start();
-        public void Stop() { _base = Played; _clock.Reset(); }
-        public void Clear() => _base = _written;
-        public void SetGain(float gain) { }
-        public void Dispose() { }
-    }
-
     /// <summary>Un dito sullo schermo. Per WPF non fa differenza da dove arrivano i tocchi.</summary>
     internal sealed class Finger : TouchDevice
     {

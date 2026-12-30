@@ -13,8 +13,6 @@ namespace Moosek
     {
         /// <summary>I file con cui è stato aperto da un terminale. Quelli scelti nel Finder arrivano dopo, da un'altra strada.</summary>
         public static readonly List<string> Files = new List<string>();
-        /// <summary>Dove mettere le immagini delle pagine, se si è chiesto solo quello.</summary>
-        public static string? Photos;
 
         [STAThread]
         private static int Main(string[] args)
@@ -26,7 +24,6 @@ namespace Moosek
                 switch (args[i])
                 {
                     case "--profilo" when i + 1 < args.Length: AppPaths.UseFolder(Path.GetFullPath(args[++i])); break;
-                    case "--foto" when i + 1 < args.Length: Photos = Path.GetFullPath(args[++i]); break;
                     default: if (!args[i].StartsWith("-", StringComparison.Ordinal)) Files.Add(Path.GetFullPath(args[i])); break;
                 }
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(Array.Empty<string>(), ShutdownMode.OnMainWindowClose);

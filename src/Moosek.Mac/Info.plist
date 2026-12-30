@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Moosek</string>
+	<key>CFBundleDisplayName</key><string>Moosek</string>
+	<key>CFBundleIdentifier</key><string>io.github.terzoocchio.moosek</string>
+	<key>CFBundleExecutable</key><string>Moosek</string>
+	<key>CFBundleIconFile</key><string>Moosek</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleVersion</key><string>VERSIONE</string>
+	<key>CFBundleShortVersionString</key><string>VERSIONE</string>
+	<key>CFBundleDevelopmentRegion</key><string>it</string>
+	<key>CFBundleLocalizations</key><array><string>it</string></array>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Licenza MIT</string>
+	<key>NSMusicFolderUsageDescription</key><string>Moosek legge la tua musica per farla suonare.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>File audio</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>public.audio</string><string>public.folder</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>mp3</string><string>m4a</string><string>flac</string><string>wav</string><string>aiff</string><string>ogg</string><string>opus</string><string>wma</string><string>wv</string><string>ape</string><string>m3u</string><string>m3u8</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>
