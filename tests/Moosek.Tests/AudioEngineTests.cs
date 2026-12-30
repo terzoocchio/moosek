@@ -135,6 +135,72 @@ namespace Moosek.Tests
             while (!condition()) { Assert.True(limit.ElapsedMilliseconds < 60000, "non è successo"); Thread.Sleep(5); }
         }
 
+        /// <summary>Quello che si dovrebbe sentire: A dal secondo 12, B che entra negli ultimi due.</summary>
+        private static float[] Blended(float[] a, float[] b, int from, int length, int blend)
+        {
+            var mix = new float[length - from - blend + b.Length];
+            for (int i = 0; i < mix.Length; i++)
+            {
+                int inside = i - (length - blend - from);
+                double angle = Math.PI / 2 * inside / blend;
+                mix[i] = inside < 0 ? a[from + i] : inside >= blend ? b[inside] : (float)(a[from + i] * Math.Cos(angle) + b[inside] * Math.Sin(angle));
+            }
+            return mix;
+        }
+
+        [Fact]
+        public void Con_la_dissolvenza_un_brano_entra_mentre_l_altro_si_spegne()
+        {
+            _speed = 4; // il brano dopo si apre per tempo anche a computer occupato
+            string one = Signal.Sample("variabile.flac"), two = Signal.Sample("tono.flac");
+            float[] a = Signal.DecodeLeft(one), b = Signal.DecodeLeft(two);
+            int from = a.Length - 4 * 44100;
+            _engine.Open(new AudioSource(one, "A"), TimeSpan.FromSeconds(from / 44100.0), false);
+            _engine.SetNext(new AudioSource(two, "B", null, TimeSpan.FromSeconds(1)));
+            Until(() => _engine.IsSettled);
+            _engine.Play();
+            Assert.Equal("A", Wait(AudioEventKind.TrackStarted).Token);
+            Assert.Equal("B", Wait(AudioEventKind.TrackStarted).Token);
+            Wait(AudioEventKind.Finished);
+            var heard = Heard();
+            var expected = Blended(a, b, from, a.Length, 44100);
+            Assert.Equal(expected.Length, heard.Length);
+            for (int i = 1000; i < heard.Length; i++) Assert.True(Math.Abs(heard[i] - expected[i]) < 0.002, $"campione {i}: {heard[i]} invece di {expected[i]}");
+        }
+
+        [Fact]
+        public void Un_salto_o_una_scelta_durante_la_dissolvenza_non_lasciano_residui()
+        {
+            _speed = 1;
+            string one = Signal.Sample("variabile.flac");
+            var length = TimeSpan.FromSeconds(Signal.DecodeLeft(one).Length / 44100.0);
+            _engine.Open(new AudioSource(one, "A"), length - TimeSpan.FromSeconds(5), false);
+            _engine.SetNext(new AudioSource(one, "B", null, TimeSpan.FromSeconds(4)));
+            Until(() => _engine.IsSettled);
+            _engine.Play();
+            Assert.Equal("A", Wait(AudioEventKind.TrackStarted).Token);
+            Assert.Equal("B", Wait(AudioEventKind.TrackStarted).Token); // A si sta ancora spegnendo
+            int before = Heard().Length;
+            _engine.Seek(TimeSpan.FromSeconds(3));
+            Until(() => Heard().Length > before + 30000);
+            _engine.Pause();
+            Until(() => _engine.IsSettled);
+            var full = Signal.DecodeLeft(one);
+            var heard = Heard();
+            var stereo = heard.Skip(heard.Length - 1500).Take(500).SelectMany(v => new[] { v, v }).ToArray();
+            int near = (int)(_engine.Now.Position.TotalSeconds * 44100) - 1500;
+            Assert.InRange(Signal.Locate(full, stereo, near), near - 100, near + 100); // si sente solo B, al punto giusto
+        }
+
+        [Fact]
+        public void Con_frequenze_diverse_la_dissolvenza_non_c_e_e_il_secondo_brano_parte_comunque()
+        {
+            _engine.Open(new AudioSource(Signal.Sample("parte1.flac"), "A"), TimeSpan.Zero, true);
+            _engine.SetNext(new AudioSource(Signal.Sample("tono-96k.flac"), "B", null, TimeSpan.FromSeconds(1)));
+            Wait(AudioEventKind.Finished);
+            Assert.Equal(44100 + 192000, Heard().Length);
+        }
+
         [Fact]
         public void Con_frequenze_diverse_il_secondo_brano_parte_comunque()
         {

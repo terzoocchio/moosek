@@ -91,10 +91,28 @@ namespace Moosek.UI
             Outputs(output, shell);
             menu.Items.Add(output);
             menu.Items.Add(Item("Equalizzatore", "Equalizer", () => shell.Stage.OpenSheet(new EqualizerSheet(shell)), "Ctrl+T", detail: shell.Settings.Equalizer ? EqualizerPresets.NameOf(EqualizerPresets.Parse(shell.Settings.Bands)) ?? "su misura" : "spento"));
+            var fade = Item("Dissolvenza", "Crossfade", null, detail: CrossfadeText(shell.Settings.Crossfade));
+            Crossfades(fade, shell);
+            menu.Items.Add(fade);
             menu.Items.Add(new Separator());
             menu.Items.Add(Toggle("Volume uniforme", shell.Settings.EvenVolume, shell.SetEvenVolume));
             menu.Items.Add(Toggle("Continua con brani simili", shell.Settings.KeepPlaying, shell.SetKeepPlaying));
             return menu;
+        }
+
+        /// <summary>Solo la dissolvenza, per le impostazioni.</summary>
+        public static ContextMenu ForCrossfade(Shell shell)
+        {
+            var menu = new ContextMenu();
+            Crossfades(menu, shell);
+            return menu;
+        }
+
+        public static string CrossfadeText(int seconds) => seconds <= 0 ? "spenta" : Text.Count(seconds, "secondo", "secondi");
+
+        private static void Crossfades(ItemsControl menu, Shell shell)
+        {
+            foreach (int seconds in new[] { 0, 3, 6, 10 }) menu.Items.Add(Choice(seconds == 0 ? "Spenta" : CrossfadeText(seconds), "", shell.Settings.Crossfade == seconds, () => shell.SetCrossfade(seconds)));
         }
 
         /// <summary>Solo l'uscita audio, per le impostazioni.</summary>

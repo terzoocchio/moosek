@@ -27,6 +27,7 @@ namespace Moosek.Playback
         private TimeSpan? _realDuration;
         private bool _advancing;
         private StopPoint _stopAt;
+        private TimeSpan _crossfade;
 
         public Player(AudioEngine engine, Action<Action> post)
         {
@@ -69,6 +70,21 @@ namespace Moosek.Playback
                 Announce();
             }
         }
+
+        /// <summary>Per quanto un brano si spegne mentre entra il successivo. Zero: si attaccano senza pause.</summary>
+        public TimeSpan Crossfade
+        {
+            get => _crossfade;
+            set
+            {
+                if (_crossfade == value) return;
+                _crossfade = value;
+                Announce();
+            }
+        }
+
+        /// <summary>I brani di un album ascoltato in ordine non si mescolano: come passare dall'uno all'altro l'ha deciso chi l'ha fatto.</summary>
+        private TimeSpan OverlapWith(Track next) => !Queue.Shuffle && next.AlbumGroup != null && next.AlbumGroup == Current?.AlbumGroup ? TimeSpan.Zero : _crossfade;
 
         /// <summary>Prima di questo brano la musica deve fermarsi.</summary>
         private bool StopsBefore(QueueItem next)
@@ -244,10 +260,10 @@ namespace Moosek.Playback
             var next = Queue.Peek();
             if (next != null && StopsBefore(next)) next = null;
             _announced = next;
-            _engine.SetNext(next == null ? null : Source(next));
+            _engine.SetNext(next == null ? null : Source(next, OverlapWith(next.Track)));
         }
 
-        private AudioSource Source(QueueItem item) => new AudioSource(item.Track.Path, item, LevelOf?.Invoke(item));
+        private AudioSource Source(QueueItem item, TimeSpan overlap = default) => new AudioSource(item.Track.Path, item, LevelOf?.Invoke(item), overlap);
 
         private void OnEngine(AudioEvent e)
         {

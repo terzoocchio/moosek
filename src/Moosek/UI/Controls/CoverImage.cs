@@ -122,7 +122,7 @@ namespace Moosek.UI
         private string _key = "";
         private BitmapSource? _image;
 
-        /// <summary>Un <see cref="Track"/> o un <see cref="Album"/>.</summary>
+        /// <summary>Un <see cref="Track"/>, un <see cref="Album"/>, o un'immagine già pronta.</summary>
         public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(nameof(Source), typeof(object), typeof(CoverImage),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
         /// <summary>Un'immagine già pronta, per esempio una proposta trovata online. Vale più di <see cref="Source"/>.</summary>
@@ -161,7 +161,7 @@ namespace Moosek.UI
         {
             var area = new Rect(RenderSize);
             if (area.Width < 1 || area.Height < 1) return;
-            var image = Image ?? Fetch();
+            var image = Image ?? Source as BitmapSource ?? Fetch();
             if (image == null)
             {
                 dc.DrawRectangle(Empty, null, area);

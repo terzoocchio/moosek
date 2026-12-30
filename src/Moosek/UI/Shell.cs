@@ -127,6 +127,15 @@ namespace Moosek.UI
             SetEqualizer(true);
         }
 
+        /// <summary>Per quanti secondi un brano sfuma nel successivo; zero per attaccarli e basta.</summary>
+        public void SetCrossfade(int seconds)
+        {
+            Settings.Crossfade = seconds;
+            Core.Crossfade();
+            Settings.Save();
+            OptionsChanged?.Invoke();
+        }
+
         /// <summary>Finita la coda, si continua con brani simili.</summary>
         public void SetKeepPlaying(bool on)
         {

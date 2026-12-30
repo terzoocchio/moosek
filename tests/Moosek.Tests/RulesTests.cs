@@ -60,6 +60,37 @@ namespace Moosek.Tests
         }
     }
 
+    public class OddCoversTests
+    {
+        private static OddCover? Judge(string pictures, int[]? discs = null, string artist = "A")
+        {
+            var tracks = pictures.Select((p, i) => new Track($@"C:\M\X\{i}.mp3") { Title = i.ToString(), Artist = artist, Album = "X", Number = i + 1, Disc = discs?[i] ?? 0, Cover = p == '-' ? CoverSource.None : CoverSource.Embedded, TagsRead = true }).ToList();
+            var catalog = Catalog.Build(tracks);
+            catalog.Attach(tracks);
+            // Ogni lettera è un'immagine; la minuscola è la stessa, compressa di più.
+            OddCovers.Print Print(char p) => new OddCovers.Print(Enumerable.Range(0, 432).Select(i => (byte)(char.ToUpper(p) * 7919 * (i + 3) % 251 / 10 * 10 + (char.IsLower(p) ? 4 : 0))).ToArray(), char.IsLower(p) ? 10 : 99);
+            return OddCovers.Judge(catalog.Albums.Single(), t => pictures[int.Parse(t.Title)] == '?' ? null : Print(pictures[int.Parse(t.Title)]));
+        }
+
+        [Theory]
+        [InlineData("AAAB", "3")] [InlineData("aAAaBAC", "46")] [InlineData("AAA-B", "4")]
+        [InlineData("AAAA", "")] [InlineData("AaAa", "")]   // tutte uguali
+        [InlineData("AABB", "")] [InlineData("ABCD", "")] [InlineData("AAABB", "")] // non si sa quale sia giusta
+        [InlineData("AAB", "")] [InlineData("AA?B", "")]    // troppo pochi per dirlo
+        public void Si_segnala_solo_chi_e_diverso_da_quasi_tutti(string pictures, string expected) =>
+            Assert.Equal(expected, string.Concat(Judge(pictures)?.Odd.Select(t => t.Title) ?? new string[0]));
+
+        [Fact]
+        public void L_immagine_da_mettere_e_la_migliore() => Assert.Equal("1", Judge("aAaB")!.Right[0].Title);
+
+        [Fact]
+        public void In_un_cofanetto_ogni_disco_puo_avere_la_sua()
+        {
+            Assert.Null(Judge("AAAAAABB", new[] { 1, 1, 1, 1, 1, 1, 2, 2 }));
+            Assert.Equal("7", string.Concat(Judge("AAAAAAAB", new[] { 1, 1, 1, 1, 1, 1, 2, 2 })!.Odd.Select(t => t.Title)));
+        }
+    }
+
     public class SortingTests
     {
         private static readonly Track[] Tracks =

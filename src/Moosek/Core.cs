@@ -75,6 +75,7 @@ namespace Moosek
             Player.Volume = Settings.Volume;
             Player.Engine.Device = Settings.Output;
             TuneEqualizer();
+            Crossfade();
             Continuation.IsOn = Settings.KeepPlaying;
             Player.TrackChanged += () => { if (_restored) SaveSession(wait: false); };
             Library.Moved += Playlists.FilesMoved;
@@ -90,6 +91,9 @@ namespace Moosek
             LoadPlaylists();
             Library.Start();
         }
+
+        /// <summary>Chi scrive a mano il file delle impostazioni non ottiene brani che si sovrappongono per minuti.</summary>
+        public void Crossfade() => Player.Crossfade = TimeSpan.FromSeconds(Math.Max(0, Math.Min(12, Settings.Crossfade)));
 
         public void TuneEqualizer() => Player.Engine.Equalize(Settings.Equalizer ? EqualizerPresets.Parse(Settings.Bands) : null);
 

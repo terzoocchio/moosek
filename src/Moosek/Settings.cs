@@ -28,6 +28,8 @@ namespace Moosek
         /// <summary>Tutti i brani allo stesso livello.</summary>
         public bool EvenVolume { get; set; } = true;
         public bool Equalizer { get; set; }
+        /// <summary>Per quanti secondi un brano sfuma nel successivo. Zero: si attaccano senza pause.</summary>
+        public int Crossfade { get; set; }
         /// <summary>I decibel delle dieci bande. Restano anche a equalizzatore spento.</summary>
         public string Bands { get; set; } = "";
         /// <summary>Finita la coda, si prosegue con brani simili.</summary>
@@ -74,6 +76,7 @@ namespace Moosek
                     if (property.PropertyType == typeof(string)) property.SetValue(settings, value.Text);
                     else if (property.PropertyType == typeof(bool)) property.SetValue(settings, value.True);
                     else if (property.PropertyType == typeof(double)) property.SetValue(settings, value.Number);
+                    else if (property.PropertyType == typeof(int)) property.SetValue(settings, value.Number is double n && Math.Abs(n) < int.MaxValue ? (int)n : 0);
                     else property.SetValue(settings, value.Items.Select(i => i.Text).ToList());
                 }
                 known = true;

@@ -403,6 +403,19 @@ namespace Moosek.Tests
         }
 
         [Fact]
+        public void La_dissolvenza_non_tocca_un_album_ascoltato_in_ordine()
+        {
+            Track a = T("tono.flac", "A"), b = T("tono.flac", "B"), c = T("tono.flac", "C");
+            a.Album = b.Album = "Disco"; a.Artist = b.Artist = c.Artist = "Tizio"; a.Number = 1; b.Number = 2;
+            Catalog.Build(new[] { a, b, c }).Attach(new[] { a, b, c });
+            _player.Crossfade = TimeSpan.FromSeconds(1);
+            _player.Play(new[] { a, b, c }, 0, "Prova");
+            _ui.Until(() => _started.Count == 3 && !_player.IsPlaying, "fine");
+            Assert.Equal(new[] { "A", "B", "C" }, _started);
+            lock (_heard) Assert.InRange(_heard.Count, 3 * 88200 - 44100, 3 * 88200 - 1); // due secondi ciascuno: si sono sovrapposti solo B e C
+        }
+
+        [Fact]
         public void Avanti_e_indietro()
         {
             _player.Play(new[] { T("variabile.flac", "A"), T("variabile.mp3", "B") }, 0, "Prova");

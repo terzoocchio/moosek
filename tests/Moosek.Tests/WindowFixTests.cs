@@ -65,8 +65,28 @@ namespace Moosek.Tests
             Press(ModifierKeys.Control, Key.D5, Window);
             await Settle();
             Assert.Equal(("sistemare", "Dati mancanti"), (Crate.SectionName, Fix.Name));
-            await Until(() => Tabs(Crate).SequenceEqual(new[] { "Dati mancanti 2", "Scritti male 3", "Doppioni", "Nomi dei file" }), "quante cose ci sono in ogni parte: " + string.Join("; ", Tabs(Crate)));
+            await Until(() => Tabs(Crate).SequenceEqual(new[] { "Dati mancanti 2", "Scritti male 3", "Doppioni", "Copertine", "Nomi dei file" }), "quante cose ci sono in ogni parte: " + string.Join("; ", Tabs(Crate)));
             Assert.Equal("2", Crate.FixCount.Text);
+        });
+
+        [Fact]
+        public void Una_copertina_che_non_c_entra_si_cambia_e_si_ripensa() => Run(async () =>
+        {
+            byte[] red = TagTests.Jpeg(200, 200, System.Windows.Media.Colors.Red), small = TagTests.Jpeg(60, 60, System.Windows.Media.Colors.Red), blue = TagTests.Jpeg(100, 100, System.Windows.Media.Colors.Blue);
+            var paths = Enumerable.Range(1, 5).Select(i => Tagged($@"Tizio\Disco\0{i} - Brano {(char)('A' + i)}.mp3", "Brano " + (char)('A' + i), "Tizio", "Disco", i, year: 2001, genre: "Rock")).ToList();
+            for (int i = 0; i < 5; i++) TagWriter.Write(paths[i], new TagEdit { Cover = i == 3 ? blue : i == 1 ? small : red });
+            await Open(5);
+            await OpenPart("Copertine");
+            await Until(() => !Status(Fix).StartsWith("Guardo"), "guardate tutte");
+            var row = Assert.Single(Fix.Shown);
+            Assert.Equal(("Brano E", "Tizio, Disco", "Ce l'hanno 4 brani su 5"), (row.Title, row.Detail, row.NewDetail)); // quella piccola è la stessa immagine
+            Assert.True(row.IsChosen);
+            Assert.Equal("Cambia copertina a 1 brano", ApplyText(Fix));
+            Click(Fix.View, "Cambia copertina a 1 brano");
+            await Until(() => TagReader.ReadCover(paths[3])!.SequenceEqual(red), "copertina cambiata");
+            await Until(() => Fix.Shown.Count == 0 && Status(Fix).StartsWith("In ogni album"), "non c'è più niente");
+            await Shell.Undo();
+            await Until(() => TagReader.ReadCover(paths[3])!.SequenceEqual(blue) && Fix.Shown.Count == 1, "com'era prima");
         });
 
         [Fact]

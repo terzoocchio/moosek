@@ -41,6 +41,7 @@ namespace Moosek.UI
         private readonly TextBlock _shortcutsTitle;
         private readonly CheckBox _even = Switch("Volume uniforme tra un brano e l'altro"), _goOn = Switch("Finita la coda, continua con brani simili");
         private readonly Button _output = new Button { Style = Parts.Style("LinkButton"), FontSize = 15, Margin = new Thickness(12, 0, 0, 0) };
+        private readonly Button _fade = new Button { Style = Parts.Style("LinkButton"), FontSize = 15, Margin = new Thickness(12, 0, 0, 0) };
         private readonly bool _toShortcuts;
 
         public SettingsSheet(Shell shell, bool toShortcuts = false)
@@ -71,14 +72,8 @@ namespace Moosek.UI
             _goOn.Click += (s, e) => shell.SetKeepPlaying(_goOn.IsChecked == true);
             _goOn.Margin = new Thickness(0, 10, 0, 12);
             _output.Click += (s, e) => Menus.Open(Menus.ForOutputs(shell), _output, _output);
-            _output.SetResourceReference(Control.ForegroundProperty, "Dim");
-            var output = new DockPanel();
-            var outputLabel = Parts.Text("Uscita audio", 15);
-            DockPanel.SetDock(outputLabel, Dock.Left);
-            output.Children.Add(outputLabel);
-            output.Children.Add(_output);
-            _output.HorizontalAlignment = HorizontalAlignment.Left;
-            foreach (var part in new UIElement[] { _even, _goOn, output }) _body.Children.Add(part);
+            _fade.Click += (s, e) => Menus.Open(Menus.ForCrossfade(shell), _fade, _fade);
+            foreach (var part in new UIElement[] { _even, _goOn, Labelled("Uscita audio", _output), Labelled("Dissolvenza tra i brani", _fade) }) _body.Children.Add(part);
             _body.Children.Add(Command("Equalizzatore", () => shell.Stage.OpenSheet(new EqualizerSheet(shell))));
             shell.OptionsChanged += ShowOptions;
 
@@ -148,11 +143,26 @@ namespace Moosek.UI
         private static CheckBox Switch(string text) => new CheckBox { Style = Parts.Style("Switch"), Content = Parts.Text(text, 15) };
 
         /// <summary>Le stesse opzioni si cambiano anche dalla Copertina.</summary>
+        /// <summary>Il nome dell'opzione, e accanto il valore da premere per cambiarlo.</summary>
+        private static DockPanel Labelled(string name, Button value)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var label = Parts.Text(name, 15);
+            DockPanel.SetDock(label, Dock.Left);
+            value.SetResourceReference(Control.ForegroundProperty, "Dim");
+            value.HorizontalAlignment = HorizontalAlignment.Left;
+            row.Children.Add(label);
+            row.Children.Add(value);
+            return row;
+        }
+
         private void ShowOptions()
         {
             var settings = _shell.Settings;
             _even.IsChecked = settings.EvenVolume;
             _goOn.IsChecked = settings.KeepPlaying;
+            string fade = Menus.CrossfadeText(settings.Crossfade);
+            _fade.Content = char.ToUpper(fade[0]) + fade.Substring(1);
             _output.Content = settings.Output.Length == 0 ? "Quella di Windows" : settings.OutputName;
         }
 

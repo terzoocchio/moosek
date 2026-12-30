@@ -16,7 +16,9 @@ namespace Moosek.Audio
         public object Token { get; }
         /// <summary>Per quanto moltiplicare i campioni. Si chiede all'ultimo momento, dal thread del motore.</summary>
         public Func<float>? Level { get; }
-        public AudioSource(string path, object token, Func<float>? level = null) { Path = path; Token = token; Level = level; }
+        /// <summary>Per quanto sovrapporsi alla fine del brano prima, che intanto si spegne. Zero: gli si attacca e basta.</summary>
+        public TimeSpan Overlap { get; }
+        public AudioSource(string path, object token, Func<float>? level = null, TimeSpan overlap = default) { Path = path; Token = token; Level = level; Overlap = overlap; }
     }
 
     internal enum AudioEventKind
@@ -72,6 +74,7 @@ namespace Moosek.Audio
         private readonly AutoResetEvent _wake = new AutoResetEvent(false);
         private readonly Thread _thread;
         private readonly float[] _chunk = new float[ChunkFrames * AudioDecoder.Channels];
+        private float[] _tail = new float[0]; // la fine del brano che si spegne; serve solo a chi vuole la dissolvenza
 
         // Da qui in giù: usati solo dal thread del motore.
         private readonly List<Segment> _segments = new List<Segment>();
@@ -87,6 +90,9 @@ namespace Moosek.Audio
         private int _opening;
         private double[] _curve = new double[0]; // i decibel di ogni banda; vuoto: equalizzatore spento
         private Equalizer? _equalizer;
+        private Segment? _leaving; // il brano che si sta spegnendo sotto quello nuovo. Può non essere più tra i segmenti: per chi ascolta è già passato
+        private long _blendFrames, _blended;
+        private Limiter? _blendLimiter;
 
         private volatile bool _disposed;
         private volatile float _volume = 1;
@@ -183,7 +189,7 @@ namespace Moosek.Audio
         /// <summary>I livelli possono essere cambiati: si richiedono, e ciò che suona ci arriva con dolcezza.</summary>
         public void Relevel() => Order(() =>
         {
-            foreach (var segment in _segments)
+            foreach (var segment in Open())
             {
                 float goal = segment.Source.Level?.Invoke() ?? 1;
                 if (Math.Abs(goal - segment.Goal) < 0.001f) continue;
@@ -209,8 +215,8 @@ namespace Moosek.Audio
         public void SetNext(AudioSource? source) => Order(() =>
         {
             var attached = _segments.Count > 1 ? _segments[_segments.Count - 1] : null;
-            if (attached == null && IsSame(source, _next?.Path, _next?.Token)) return;
-            if (attached != null && IsSame(source, attached.Path, attached.Token)) { DropNext(); return; }
+            if (attached == null && IsSame(source, _next?.Path, _next?.Token) && source?.Overlap == _next?.Overlap) return;
+            if (attached != null && IsSame(source, attached.Path, attached.Token) && source!.Overlap == attached.Source.Overlap) { DropNext(); return; }
             // Quello di prima è già in uscita: lo si toglie riprendendo da ciò che si sente adesso. Se manca un soffio non
             // vale la pena: chi ascolta gli avvisi vedrà partire un brano che non aspettava, e rimedierà.
             var (_, position, duration, _) = Measure();
@@ -265,7 +271,7 @@ namespace Moosek.Audio
                 if (!Take()) return;
                 try
                 {
-                    foreach (var segment in _segments)
+                    foreach (var segment in Open())
                         if (string.Equals(segment.Path, path, StringComparison.OrdinalIgnoreCase)) segment.Decoder.Release();
                     if (_nextOpening != null && string.Equals(_next?.Path, path, StringComparison.OrdinalIgnoreCase))
                     {
@@ -295,10 +301,13 @@ namespace Moosek.Audio
 
         private void Follow(string path, string becomes)
         {
-            foreach (var segment in _segments)
+            foreach (var segment in Open())
                 if (string.Equals(segment.Path, path, StringComparison.OrdinalIgnoreCase)) { segment.Path = becomes; segment.Decoder.Moved(becomes); }
-            if (_next != null && string.Equals(_next.Path, path, StringComparison.OrdinalIgnoreCase)) _next = new AudioSource(becomes, _next.Token, _next.Level);
+            if (_next != null && string.Equals(_next.Path, path, StringComparison.OrdinalIgnoreCase)) _next = new AudioSource(becomes, _next.Token, _next.Level, _next.Overlap);
         }
+
+        /// <summary>I brani con il file in mano.</summary>
+        private IEnumerable<Segment> Open() => _leaving == null || _segments.Contains(_leaving) ? _segments : _segments.Concat(new[] { _leaving });
 
         /// <summary>Un ordine che può avviare o fermare la musica. Quando è eseguito lo dice, anche se non è cambiato niente.</summary>
         private void Command(Action action)
@@ -464,8 +473,14 @@ namespace Moosek.Audio
             while (free > 0 && !_sourceEnded)
             {
                 var segment = _segments[_segments.Count - 1];
-                int frames;
-                try { frames = segment.Decoder.Read(_chunk, 0, Math.Min(free, ChunkFrames) * AudioDecoder.Channels) / AudioDecoder.Channels; }
+                int frames = Math.Min(free, ChunkFrames);
+                if (_leaving != null) frames = (int)Math.Min(frames, _blendFrames - _blended);
+                else if (UntilBlend(segment) is long left)
+                {
+                    if (left <= 0) { if (StartBlend(segment)) continue; }
+                    else frames = (int)Math.Min(frames, left);
+                }
+                try { frames = segment.Decoder.Read(_chunk, 0, frames * AudioDecoder.Channels) / AudioDecoder.Channels; }
                 catch (Exception e) when (IsFileProblem(e))
                 {
                     Raise(AudioEventKind.Failed, segment.Token, e);
@@ -473,12 +488,19 @@ namespace Moosek.Audio
                 }
                 if (frames == 0)
                 {
+                    EndBlend();
                     if (!AttachNext()) _sourceEnded = true;
                     continue;
                 }
                 if (_rampFrames > 0) Ramp(frames);
-                if (segment.Level != 1 || segment.Goal != 1) SetLevel(segment, frames);
+                if (segment.Level != 1 || segment.Goal != 1) SetLevel(segment, frames, _chunk);
+                if (_leaving != null) Blend(frames);
                 _equalizer?.Run(_chunk, frames);
+                if (_blendLimiter != null)
+                {
+                    if (_equalizer == null) _blendLimiter.Run(_chunk, frames); // l'equalizzatore ne ha già uno
+                    if (_leaving == null && _blendLimiter.IsIdle) _blendLimiter = null;
+                }
                 _output.Write(_chunk, frames);
                 _written += frames;
                 free -= frames;
@@ -487,7 +509,7 @@ namespace Moosek.Audio
             long played = _written - _output.QueuedFrames;
             while (_segments.Count > 1 && played >= _segments[1].StartFrame)
             {
-                _segments[0].Decoder.Dispose();
+                if (_segments[0] != _leaving) _segments[0].Decoder.Dispose();
                 _segments.RemoveAt(0);
                 Publish();
                 Raise(AudioEventKind.TrackStarted, _segments[0].Token);
@@ -495,6 +517,64 @@ namespace Moosek.Audio
 
             if (_sourceEnded && _output.QueuedFrames == 0) FinishSource();
             else Preload();
+        }
+
+        /// <summary>Quanti istanti mancano a quando deve entrare il brano dopo. Nullo se non c'è niente da sovrapporre.</summary>
+        private long? UntilBlend(Segment segment)
+        {
+            if (_next == null || _next.Overlap <= TimeSpan.Zero || segment.Decoder.Duration <= TimeSpan.Zero) return null;
+            int rate = segment.Decoder.SampleRate;
+            long remaining = FramesLeft(segment);
+            if (remaining < rate / 2) return null; // manca un soffio: ci si attacca e basta
+            long overlap = (long)(Math.Min(_next.Overlap.TotalSeconds, segment.Decoder.Duration.TotalSeconds / 2) * rate); // un brano breve non si passa tutto a spegnersi
+            return remaining - overlap;
+        }
+
+        private long FramesLeft(Segment segment) => (long)((segment.Decoder.Duration - segment.StartTime).TotalSeconds * segment.Decoder.SampleRate) - (_written - segment.StartFrame);
+
+        /// <summary>Il brano dopo entra adesso, sopra la fine di questo. Se non è ancora pronto non lo si aspetta: ci si riprova al giro dopo.</summary>
+        private bool StartBlend(Segment segment)
+        {
+            string path = _next!.Path;
+            _nextOpening ??= Task.Run(() => AudioDecoder.Open(path));
+            if (!_nextOpening.IsCompleted) return false;
+            if (_nextOpening.Status == TaskStatus.RanToCompletion && (_nextOpening.Result.SampleRate != _output!.SampleRate || _nextOpening.Result.Duration < TimeSpan.FromSeconds(1))) return false; // un'altra frequenza vuole un'altra uscita
+            if (!AttachNext()) return true; // illeggibile: non è più il prossimo
+            _leaving = segment;
+            _blended = 0;
+            _blendFrames = Math.Max(1, Math.Min(FramesLeft(segment), (long)(_segments[_segments.Count - 1].Decoder.Duration.TotalSeconds / 2 * segment.Decoder.SampleRate)));
+            _blendLimiter ??= new Limiter(segment.Decoder.SampleRate); // due brani insieme possono superare il massimo
+            return true;
+        }
+
+        /// <summary>Uno sale e l'altro scende, tenendo ferma la potenza: a metà strada non si sente un buco.</summary>
+        private void Blend(int frames)
+        {
+            var leaving = _leaving!;
+            if (_tail.Length == 0) _tail = new float[_chunk.Length];
+            int got = 0;
+            try
+            {
+                for (int read = 1; got < frames && read > 0; got += read) read = leaving.Decoder.Read(_tail, got * AudioDecoder.Channels, (frames - got) * AudioDecoder.Channels) / AudioDecoder.Channels;
+            }
+            catch (Exception e) when (IsFileProblem(e)) { } // stava già finendo
+            Array.Clear(_tail, got * 2, (frames - got) * 2);
+            SetLevel(leaving, frames, _tail);
+            for (int i = 0; i < frames; i++)
+            {
+                double angle = Math.PI / 2 * (_blended + i) / _blendFrames;
+                float up = (float)Math.Sin(angle), down = (float)Math.Cos(angle);
+                _chunk[i * 2] = _chunk[i * 2] * up + _tail[i * 2] * down;
+                _chunk[i * 2 + 1] = _chunk[i * 2 + 1] * up + _tail[i * 2 + 1] * down;
+            }
+            _blended += frames;
+            if (_blended >= _blendFrames) EndBlend();
+        }
+
+        private void EndBlend()
+        {
+            if (_leaving != null && !_segments.Contains(_leaving)) _leaving.Decoder.Dispose();
+            _leaving = null;
         }
 
         private void Preload()
@@ -628,6 +708,8 @@ namespace Moosek.Audio
         /// <summary>L'uscita si sta per svuotare. Se il prossimo brano ci era già entrato, torna tra quelli da attaccare.</summary>
         private void Detach()
         {
+            EndBlend();
+            _blendLimiter = null;
             if (_segments.Count < 2) return;
             var after = _segments[1];
             for (int i = 1; i < _segments.Count; i++) _segments[i].Decoder.Dispose();
@@ -648,18 +730,18 @@ namespace Moosek.Audio
         }
 
         /// <summary>Porta i campioni al livello del brano. Qui non c'è il volume: quello agisce sull'uscita, e vale per tutti.</summary>
-        private void SetLevel(Segment segment, int frames)
+        private static void SetLevel(Segment segment, int frames, float[] stereo)
         {
             int at = 0;
             for (; at < frames && segment.Level != segment.Goal; at++)
             {
                 segment.Level += segment.Step;
                 if (segment.Step == 0 || segment.Step > 0 == segment.Level >= segment.Goal) segment.Level = segment.Goal;
-                _chunk[at * 2] *= segment.Level;
-                _chunk[at * 2 + 1] *= segment.Level;
+                stereo[at * 2] *= segment.Level;
+                stereo[at * 2 + 1] *= segment.Level;
             }
             float level = segment.Level;
-            for (int i = at * 2; i < frames * 2; i++) _chunk[i] *= level;
+            if (level != 1) for (int i = at * 2; i < frames * 2; i++) stereo[i] *= level;
         }
 
         private void FadeTo(float target, int milliseconds)
@@ -706,6 +788,8 @@ namespace Moosek.Audio
 
         private void CloseSegments()
         {
+            EndBlend();
+            _blendLimiter = null;
             foreach (var segment in _segments) segment.Decoder.Dispose();
             _segments.Clear();
             _written = 0;

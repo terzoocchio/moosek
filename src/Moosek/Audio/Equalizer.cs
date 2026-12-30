@@ -12,7 +12,6 @@ namespace Moosek.Audio
     {
         public const double MaxGain = 12;
         private const double Width = 1.41;          // il Q di un filtro largo un'ottava
-        private const float Ceiling = 0.985f;       // un soffio sotto il massimo
         private const double Quiet = 1e-15;         // sotto, i numeri così piccoli rallentano il processore
 
         public static readonly IReadOnlyList<double> Frequencies = new double[] { 31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
@@ -63,9 +62,7 @@ namespace Moosek.Audio
 
         private readonly Band[] _bands;
         private readonly float _preamp;
-        private readonly float _release;
-        private float[] _gains = new float[0];
-        private float _held = 1;                    // quanto sta trattenendo il limitatore
+        private readonly Limiter _limiter;
 
         /// <param name="gains">I decibel di ogni banda, nell'ordine di <see cref="Frequencies"/>.</param>
         /// <param name="sampleRate">La frequenza dei campioni.</param>
@@ -73,7 +70,7 @@ namespace Moosek.Audio
         {
             _bands = Bands(gains, sampleRate);
             _preamp = (float)Math.Pow(10, Preamp(_bands, sampleRate) / 20);
-            _release = (float)(1 - Math.Exp(-1 / (0.15 * sampleRate))); // torna su in un decimo e mezzo di secondo
+            _limiter = new Limiter(sampleRate);
         }
 
         /// <summary>Non cambia niente: conviene non usarlo.</summary>
@@ -105,33 +102,7 @@ namespace Moosek.Audio
             if (_bands.Length == 0 || frames == 0) return;
             for (int i = 0; i < frames * 2; i++) stereo[i] *= _preamp;
             foreach (var band in _bands) band.Run(stereo, frames);
-            Limit(stereo, frames);
-        }
-
-        /// <summary>Trattiene i picchi. Il blocco si conosce tutto, quindi si comincia a scendere un po' prima senza ritardare la musica.</summary>
-        private void Limit(float[] stereo, int frames)
-        {
-            float top = 0;
-            for (int i = 0; i < frames * 2; i++) top = Math.Max(top, Math.Abs(stereo[i]));
-            if (top <= Ceiling && _held > 0.9999f) { _held = 1; return; }
-
-            if (_gains.Length < frames) _gains = new float[frames];
-            float held = _held;
-            for (int i = 0; i < frames; i++)
-            {
-                float peak = Math.Max(Math.Abs(stereo[i * 2]), Math.Abs(stereo[i * 2 + 1])), needed = peak > Ceiling ? Ceiling / peak : 1;
-                held = Math.Min(needed, held + (1 - held) * _release);
-                _gains[i] = held;
-            }
-            _held = held;
-            const float attack = 1 / 128f; // tre millesimi di secondo, all'indietro
-            float ahead = 1;
-            for (int i = frames - 1; i >= 0; i--)
-            {
-                ahead = Math.Min(_gains[i], ahead + attack);
-                stereo[i * 2] *= ahead;
-                stereo[i * 2 + 1] *= ahead;
-            }
+            _limiter.Run(stereo, frames);
         }
     }
 }

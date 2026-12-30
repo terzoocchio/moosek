@@ -96,6 +96,35 @@ namespace Moosek.Tags
             catch (Exception) { return null; } // i codec di Windows sollevano di tutto; anche "memoria esaurita" davanti a misure impossibili
         }
 
+        /// <summary>L'immagine ridotta a pochi punti, per confrontarla con altre. Null se non è un'immagine.</summary>
+        public static OddCovers.Print? PrintOf(byte[] bytes)
+        {
+            var image = Decode(bytes, 96);
+            if (image == null) return null;
+            try
+            {
+                var points = new FormatConvertedBitmap(image, System.Windows.Media.PixelFormats.Bgr24, null, 0);
+                int w = points.PixelWidth, h = points.PixelHeight, stride = (w * 3 + 3) / 4 * 4;
+                var all = new byte[stride * h];
+                points.CopyPixels(all, stride, 0);
+                const int side = OddCovers.Side;
+                var small = new byte[side * side * 3];
+                for (int y = 0; y < side; y++)
+                    for (int x = 0; x < side; x++)
+                    {
+                        int left = x * w / side, right = Math.Max(left + 1, (x + 1) * w / side), top = y * h / side, bottom = Math.Max(top + 1, (y + 1) * h / side);
+                        for (int c = 0; c < 3; c++)
+                        {
+                            int sum = 0;
+                            for (int v = top; v < bottom; v++) for (int u = left; u < right; u++) sum += all[Math.Min(v, h - 1) * stride + Math.Min(u, w - 1) * 3 + c];
+                            small[(y * side + x) * 3 + c] = (byte)(sum / ((right - left) * (bottom - top)));
+                        }
+                    }
+                return new OddCovers.Print(small, bytes.Length);
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { return null; }
+        }
+
         /// <summary>La larghezza vera, senza decodificare i punti. Zero se non è un'immagine.</summary>
         public static int WidthOf(byte[] bytes)
         {

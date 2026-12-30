@@ -9,7 +9,7 @@ using Track = Moosek.Library.Track;
 
 namespace Moosek.UI
 {
-    /// <summary>"Da sistemare": quello che manca, quello che è scritto male, quello che c'è due volte, e i nomi dei file.</summary>
+    /// <summary>"Da sistemare": quello che manca, quello che è scritto male, quello che c'è due volte, le copertine fuori posto e i nomi dei file.</summary>
     internal sealed class FixPage : IPage
     {
         private readonly Shell _shell;
@@ -18,6 +18,7 @@ namespace Moosek.UI
         private readonly GapsPart _gaps;
         private readonly UntidyPart _untidy;
         private readonly DuplicatesPart _duplicates;
+        private readonly CoversPart _covers;
         private readonly NamesPart _names;
         private readonly Dictionary<FixPart, RadioButton> _tabs = new Dictionary<FixPart, RadioButton>();
         private Catalog? _seen;
@@ -29,11 +30,12 @@ namespace Moosek.UI
             _gaps = new GapsPart(shell);
             _untidy = new UntidyPart(shell);
             _duplicates = new DuplicatesPart(shell);
+            _covers = new CoversPart(shell);
             _names = new NamesPart(shell, () => _duplicates.Copies, () => _untidy.Count ?? 0, () => Open(_untidy!));
             Part = _gaps;
 
             var tabs = new WrapPanel { Margin = new Thickness(24, 0, 24, 8) };
-            foreach (var part in new FixPart[] { _gaps, _untidy, _duplicates, _names })
+            foreach (var part in new FixPart[] { _gaps, _untidy, _duplicates, _covers, _names })
             {
                 var count = new TextBlock { Margin = new Thickness(5, 0, 0, 0), FontWeight = FontWeights.Normal };
                 System.Windows.Documents.Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
@@ -77,6 +79,7 @@ namespace Moosek.UI
             if (_seen == _shell.Library.Catalog) return;
             _seen = _shell.Library.Catalog;
             _gaps.Refresh();
+            _covers.Refresh();
             Look();
         }
 

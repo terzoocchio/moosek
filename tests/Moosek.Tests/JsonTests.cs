@@ -4,6 +4,24 @@ using Xunit;
 
 namespace Moosek.Tests
 {
+    public class SettingsFileTests
+    {
+        /// <summary>Vale anche per le opzioni che si aggiungeranno: una di un tipo sconosciuto farebbe fallire questa prova, non l'avvio di Moosek.</summary>
+        [Fact]
+        public void Ogni_opzione_si_salva_e_si_rilegge()
+        {
+            using var temp = new TempFolder();
+            var settings = Settings.Load(temp.File("impostazioni.json"));
+            var options = typeof(Settings).GetProperties().Where(p => p.CanWrite).ToList();
+            foreach (var option in options)
+                option.SetValue(settings, option.PropertyType == typeof(string) ? "è «" + option.Name + "»" : option.PropertyType == typeof(bool) ? !(bool)option.GetValue(settings) : option.PropertyType == typeof(double) ? 12.5
+                    : option.PropertyType == typeof(int) ? 7 : (object)new System.Collections.Generic.List<string> { "a", "b" });
+            settings.Save();
+            var again = Settings.Load(temp.File("impostazioni.json"));
+            foreach (var option in options) Assert.Equal(option.GetValue(settings), option.GetValue(again));
+        }
+    }
+
     public class JsonTests
     {
         [Fact]

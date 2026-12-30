@@ -89,6 +89,33 @@ namespace Moosek.Tests
                 $"{s.Pairs.Count,3} copie, {s.Rest} altri brani   {Compare(s)}\r\n     via   {Short(s.Drop)}  ({s.Pairs[0].Drop.Extension} {Duplicates.Kbps(s.Pairs[0].Drop):0})\r\n     resta {Short(s.Keep)}  ({s.Pairs[0].Keep.Extension} {Duplicates.Kbps(s.Pairs[0].Keep):0})"));
         }
 
+        /// <summary>Un album ogni tanti, per stare in un minuto; accanto a ogni proposta le due immagini, perché qui giudicano gli occhi.</summary>
+        [Fact]
+        public void Copertine_fuori_posto()
+        {
+            var catalog = Catalog.Build(_tracks);
+            catalog.Attach(_tracks);
+            var albums = catalog.Albums.Where(OddCovers.IsWorthLooking).OrderBy(a => StableHash.Of(a.Key), StringComparer.Ordinal).ToList();
+            string pictures = Path.Combine(Project.Results("vera"), "copertine");
+            if (Directory.Exists(pictures)) Directory.Delete(pictures, true);
+            Directory.CreateDirectory(pictures);
+            var lines = new List<string>();
+            var clock = Stopwatch.StartNew();
+            int seen = 0, read = 0;
+            foreach (var album in albums)
+            {
+                if (clock.Elapsed.TotalSeconds > 50) break;
+                seen++;
+                read += album.Tracks.Count;
+                if (!(OddCovers.Judge(album, t => TagReader.ReadCover(t.Path) is byte[] bytes ? CoverStore.PrintOf(bytes) : null) is OddCover odd)) continue;
+                int number = lines.Count + 1;
+                File.WriteAllBytes(Path.Combine(pictures, number + " adesso.jpg"), TagReader.ReadCover(odd.Odd[0].Path)!);
+                File.WriteAllBytes(Path.Combine(pictures, number + " come gli altri.jpg"), TagReader.ReadCover(odd.Right[0].Path)!);
+                lines.Add($"{number,3}. {odd.Odd.Count} su {odd.Odd.Count + odd.Right.Count}   {album.Artist}, {album.Title}: {string.Join("; ", odd.Odd.Take(4).Select(t => t.DisplayTitle))}");
+            }
+            Report("copertine", $"{lines.Count} proposte in {seen} album su {albums.Count}, {clock.ElapsedMilliseconds / Math.Max(1, read)} ms per brano", lines);
+        }
+
         [Theory, InlineData(false, "nomi"), InlineData(true, "nomi-e-cartelle")]
         public void Nomi_dei_file(bool folders, string name)
         {
