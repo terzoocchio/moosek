@@ -3,6 +3,7 @@ name: Moosek per Mac
 on:
   push:
     branches: [mac]
+    tags: ['v*'] # un'etichetta: se tutto riesce, pubblica
   workflow_dispatch:
 permissions:
   contents: write
@@ -42,7 +43,7 @@ jobs:
         run: |
           set -o pipefail
           export MOOSEK_FOTO="$PWD/esito/foto"
-          dotnet test tests/Moosek.Mac.Tests -c Release --logger "console;verbosity=normal" --blame-hang-timeout 4m 2>&1 | tee esito/prove.txt
+          dotnet test tests/Moosek.Mac.Tests -c Release --filter "Gruppo!=rete" --logger "console;verbosity=normal" --blame-hang-timeout 4m 2>&1 | tee esito/prove.txt
       - name: Pacchetto
         if: success() || failure()
         run: |
@@ -59,3 +60,21 @@ jobs:
           git add -A
           git -c user.name=azioni -c user.email=azioni@users.noreply.github.com commit -qm "Esito ${{ github.sha }} ${{ job.status }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/risultati-${{ matrix.nome }}
+
+  # I DMG pubblicati sono proprio quelli appena provati; gli exe sono quelli consegnati in dist.
+  pubblica:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: mac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: scaricati }
+      - name: Pubblica la versione
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          versione=$(sed -n 's#.*<Version>\(.*\)</Version>.*#\1#p' src/Moosek/Moosek.csproj)
+          mkdir pronti
+          cp scaricati/Moosek-arm64/*.dmg scaricati/Moosek-x64/*.dmg dist/Moosek-Setup.exe dist/Moosek.exe pronti/
+          (cd pronti && sha256sum * | tee impronte.txt)
+          gh release create "$GITHUB_REF_NAME" pronti/* --verify-tag --title "Moosek $versione per Windows e Mac" --notes-file docs/novita.md

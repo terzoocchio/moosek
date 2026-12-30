@@ -72,7 +72,7 @@ Su Instagram i link nel testo non si aprono: al posto dell'ultima riga scrivi «
 
 - **Quali formati legge?** MP3, M4A, FLAC, WAV e WMA da solo. Per gli altri, come OGG, Opus, APE o DSD, usa FFmpeg, un programma gratuito a parte: se manca, Moosek propone di installarlo.
 - **Windows dice che non lo riconosce.** Il programma non ha ancora una firma digitale. «Ulteriori informazioni», poi «Esegui comunque».
-- **C'è per Mac o per telefono?** Per ora solo per Windows 10 e 11.
+- **C'è per Mac o per telefono?** Per Mac sì, da macOS 14: è una prima versione, senza «Da sistemare» e mini-player. Per telefono no.
 - **Che cosa manda su internet?** Titolo, artista, album e durata, quando cerca testi, copertine e dati mancanti. Nient'altro.
 
 ## Testo alternativo delle immagini

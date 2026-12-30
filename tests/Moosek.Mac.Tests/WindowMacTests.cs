@@ -26,9 +26,11 @@ namespace Moosek.Tests
 {
     public static class HeadlessMoosek
     {
+        [System.Runtime.CompilerServices.ModuleInitializer]
+        internal static void Prepare() => Program.Prepare(); // serve anche alle prove senza finestra
+
         public static AppBuilder BuildAvaloniaApp()
         {
-            Program.Prepare();
             return AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
         }
     }
@@ -163,6 +165,7 @@ namespace Moosek.Tests
                 Assert.IsType<ArtistsPage>(Crate.Page);
                 await Settle();
                 Assert.Contains(List.Rows, r => r is AlbumRow);
+                Assert.All(_window.GetVisualDescendants().OfType<ListBox>().Where(l => l.IsEffectivelyVisible), l => Assert.All(l.GetVisualDescendants().OfType<ListBoxItem>(), i => Assert.True(i.Bounds.Width <= l.Bounds.Width, "una riga è più larga del suo elenco")));
             });
             await Step("09-nuova-playlist", async () =>
             {
@@ -228,6 +231,7 @@ namespace Moosek.Tests
             {
                 await Press(Key.Escape);
                 Assert.False(Crate.HasSheet);
+                Shell.PlayInOrder(Song("Alta marea").AlbumGroup!.Tracks, "Sale");
                 await Click(Find<RadioButton>(r => r.Content as string == "Coda"));
                 _window.SetTheme("scuro");
                 await Settle();
@@ -246,6 +250,8 @@ namespace Moosek.Tests
                 (_window.Width, _window.Height) = (_window.MinWidth, _window.MinHeight);
                 await Settle();
                 await Press(Key.D3, RawInputModifiers.Meta);
+                await Settle();
+                Assert.Equal(_window.ClientSize.Width, _window.Sleeve.Bounds.Width + Crate.Bounds.Width, 1.0); // niente esce dal bordo
             });
             _window.Close();
             _core.Dispose();

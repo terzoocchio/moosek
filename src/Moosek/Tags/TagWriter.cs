@@ -157,6 +157,11 @@ namespace Moosek.Tags
         private static void Replace(string temp, string path)
         {
             if (!File.Exists(path)) throw new TagWriteException("Il file non c'è più."); // spostato mentre si salvava: rimetterlo qui farebbe un doppione
+#if MAC
+            // Qui sostituire vuol dire mettere al suo posto un altro file: ciò che era dell'originale va copiato prima.
+            File.SetCreationTimeUtc(temp, File.GetCreationTimeUtc(path));
+            File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+#endif
             try { File.Replace(temp, path, null, true); } // conserva data di creazione, permessi e attributi
             catch (IOException e) when (!IsBusy(e) && File.Exists(temp) && File.Exists(path)) { AtomicFile.Swap(temp, path); } // chiavette e dischi di rete
             catch (PlatformNotSupportedException) { AtomicFile.Swap(temp, path); }

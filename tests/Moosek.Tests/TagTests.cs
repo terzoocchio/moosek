@@ -96,8 +96,10 @@ namespace Moosek.Tests
             Assert.Contains("sola lettura", error.Message);
             File.SetAttributes(path, FileAttributes.Normal);
 
+#if !MAC // sul Mac un file aperto si può sostituire
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 Assert.Contains("un altro programma", Assert.Throws<TagWriteException>(() => TagWriter.Write(path, new TagEdit { Title = "X" })).Message);
+#endif
 
             Assert.Equal(before, File.ReadAllBytes(path));
             Assert.Single(Directory.GetFiles(_temp.Path));

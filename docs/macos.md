@@ -1,21 +1,32 @@
-# Moosek per macOS: a che punto siamo
+# Moosek per macOS
 
-**Il DMG non c'è.** Un DMG è solo la scatola: dentro serve un'app per Mac, e quella non esiste ancora. L'exe non si può convertire, perché finestra (WPF) e uscita audio (WASAPI) sono pezzi di Windows.
+Stesso nucleo della versione per Windows (libreria, etichette, coda, analisi, equalizzatore, ricerche online), finestra riscritta con Avalonia, suono e codec di macOS. Serve macOS 14 o successivo. Il codice è in `src/Moosek.Mac`; [CLAUDE.md](../CLAUDE.md) spiega com'è organizzato.
 
-## Quanto si riusa
+## Che cosa manca rispetto a Windows
 
-| Parte | Righe | Su Mac |
-|---|---|---|
-| Libreria, etichette, coda, ricerche online | circa 7.400 | si riusa quasi tutta; cambiano i pochi file che parlano con Windows, come Cestino e copertine |
-| Audio | circa 3.000 | restano equalizzatore, limitatore, dissolvenza e FFmpeg; si rifanno uscita e decodifica di sistema |
-| Finestra | circa 9.000 | si riscrive |
-| Installazione, istanza unica, avvio | circa 1.300 | si rifà in gran parte |
+- **«Da sistemare»** non c'è. Si possono modificare i dati a mano, anche di molti brani insieme.
+- **Playlist con regole:** quelle che già esistono si leggono, ma non si creano né si cambiano.
+- **Mini-player** e **copertina a tutta finestra**.
+- **Riordinare trascinando** nelle playlist e nella coda: si fa con `⌥↑` e `⌥↓` o dal menu.
+- **FFmpeg da installare con un pulsante:** il pulsante apre le istruzioni.
+- **Aggiornamento:** si scarica il DMG nuovo e si sostituisce l'app. Impostazioni e playlist restano.
 
-## La strada consigliata
+## Come si prova e si consegna
 
-Portare il nucleo su .NET attuale e rifare la finestra con Avalonia, che assomiglia a WPF e gira anche su Windows: così gran parte del lavoro si prova da questo PC. L'app peserebbe decine di megabyte, perché su Mac .NET va messo dentro. Riscriverla in Swift la farebbe più leggera, ma sarebbe un secondo programma da tenere aggiornato.
+Da Windows non si compila. Il lavoro lo fa GitHub Actions (`.github/workflows/mac.yml`) a ogni push sul ramo `mac`, su macOS 15 e 26 con processore Apple e su macOS 15 con processore Intel. Compila, esegue le prove, fa il DMG con `strumenti/mac.sh`, lo monta, apre l'app da lì e la fotografa. Resoconti e immagini finiscono nei rami `risultati-arm64`, `risultati-arm64-26` e `risultati-x64`.
 
-## Che cosa serve
+Spingendo un'etichetta `v…` succede lo stesso e, se tutto riesce, i DMG di quel giro vengono pubblicati nella pagina delle versioni insieme agli exe di `dist`. Le note vengono da `docs/novita.md`.
 
-1. **Un Mac su cui provarla**, vero o in affitto. Da Windows non si può sapere se suona, se i tasti multimediali rispondono, se si apre. In alternativa le macchine Mac di GitHub Actions compilano, fanno girare le prove e creano il DMG, ma il codice va caricato in un repository GitHub (anche privato), e l'audio resta da provare su un Mac.
-2. **Un account Apple Developer** (a pagamento, ogni anno) per firmarla e farla approvare da Apple. Senza, macOS la blocca al primo avvio e chi la scarica deve sbloccarla a mano dalle impostazioni.
+## Che cosa resta da provare su un Mac vero
+
+I Mac di GitHub sono macchine virtuali, senza casse e senza nessuno davanti. Restano da provare:
+
+- il suono a orecchio, con casse, cuffie e Bluetooth, e il cambio di uscita mentre suona
+- tasti multimediali, Centro di Controllo e comandi delle cuffie
+- trackpad, schermi Retina, più schermi, passaggio tra tema chiaro e scuro
+- trascinamento dal Finder, «Apri con», permessi sulla cartella Musica
+- una libreria grande: tempi, memoria e batteria
+
+## La firma
+
+L'app non è firmata da uno sviluppatore registrato presso Apple, che costa una quota annuale. Per questo macOS la blocca al primo avvio: come sbloccarla è nel [README](../README.md#su-mac). Con un account Apple Developer si possono aggiungere firma e approvazione in `strumenti/mac.sh`.

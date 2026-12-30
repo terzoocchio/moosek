@@ -24,7 +24,7 @@ namespace Moosek.UI
     /// <summary>La finestra: Copertina a sinistra, Scaffale a destra. I pulsanti di macOS stanno sopra la copertina.</summary>
     internal sealed class MainWindow : Window, IStage
     {
-        private const double MinSleeve = 300, MaxSleeve = 480, MinCrate = 420;
+        private const double MinSleeve = 300, MaxSleeve = 480, MinCrate = 420; // insieme fanno la larghezza minima
         protected override Type StyleKeyOverride => typeof(Window);
         private readonly Core _core;
         private readonly Shell _shell;
@@ -55,11 +55,14 @@ namespace Moosek.UI
 
             var splitter = new GridSplitter { Width = 6, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent, Focusable = false, ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndCurrent, Template = new FuncControlTemplate<GridSplitter>((s, names) => new Border { Background = Brushes.Transparent }) };
             _halves = new Grid();
-            _halves.ColumnDefinitions.Add(new ColumnDefinition(Math.Max(MinSleeve, Math.Min(MaxSleeve, Settings.SleeveWidth)), GridUnitType.Pixel) { MinWidth = MinSleeve, MaxWidth = MaxSleeve });
+            var left = new ColumnDefinition(Math.Max(MinSleeve, Math.Min(MaxSleeve, Settings.SleeveWidth)), GridUnitType.Pixel) { MinWidth = MinSleeve, MaxWidth = MaxSleeve };
+            _halves.ColumnDefinitions.Add(left);
             _halves.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = MinCrate });
             splitter.DragCompleted += (s, e) => Settings.SleeveWidth = Math.Round(_halves.ColumnDefinitions[0].ActualWidth);
             splitter.DoubleTapped += (s, e) => { Settings.SleeveWidth = 340; _halves.ColumnDefinitions[0].Width = new GridLength(340); };
             Content = _halves.Fill(edge.Cell(0, 0), Crate.Cell(0, 1), splitter.Cell(0, 1));
+            // Se la finestra si stringe cede la copertina, che poi torna com'era: altrimenti lo Scaffale uscirebbe dal bordo.
+            _halves.SizeChanged += (s, e) => left.MaxWidth = Math.Max(MinSleeve, Math.Min(MaxSleeve, e.NewSize.Width - MinCrate));
             Place();
 
             PositionChanged += (s, e) => Note();

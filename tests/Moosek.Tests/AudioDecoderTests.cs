@@ -42,7 +42,12 @@ namespace Moosek.Tests
 
         /// <summary>Nel rumore ogni punto è unico: si vede dove si atterra davvero, anche dopo aver già letto e saltato.</summary>
         [Theory]
-        [InlineData("rumore.flac", 0)] [InlineData("rumore.mp3", 0)] [InlineData("rumore.m4a", 2)] [InlineData("rumore.wma", 30)]
+        [InlineData("rumore.flac", 0)] [InlineData("rumore.mp3", 0)] [InlineData("rumore.m4a", 2)]
+#if MAC
+        [InlineData("rumore.wma", 4500)] // lo legge FFmpeg, che nei WMA salta al blocco più vicino: un decimo di secondo
+#else
+        [InlineData("rumore.wma", 30)]
+#endif
         [InlineData("variabile.flac", 0)] [InlineData("variabile.mp3", 0)]
         public void Salti_ripetuti_atterrano_sul_contenuto_giusto(string name, int tolerance)
         {
@@ -149,6 +154,9 @@ namespace Moosek.Tests
         {
             if (!Ffmpeg.IsAvailable) { _log.WriteLine("FFmpeg non installato"); return; }
             using var decoder = AudioDecoder.Open(Signal.Sample(name));
+#if MAC
+            if (!name.EndsWith(".aiff")) // questo macOS lo conosce
+#endif
             Assert.IsType<FfmpegDecoder>(decoder);
             var full = Signal.ReadLeft(decoder);
             double rate = decoder.SampleRate;

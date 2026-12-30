@@ -10,6 +10,12 @@ using System.Windows.Media;
 using Moosek.Library;
 using Moosek.Tags;
 using Xunit;
+#if MAC
+// Le immagini, sul Mac, le legge Avalonia: servono le sue prove, che la avviano.
+using PictureFact = Avalonia.Headless.XUnit.AvaloniaFactAttribute;
+#else
+using PictureFact = Xunit.FactAttribute;
+#endif
 
 namespace Moosek.Tests
 {
@@ -198,7 +204,7 @@ namespace Moosek.Tests
     [Trait("Gruppo", "tag")]
     public class CoverStoreTests
     {
-        [Fact]
+        [PictureFact]
         public void Un_immagine_rovinata_vale_come_nessuna_immagine()
         {
             using var temp = new TempFolder();
@@ -220,7 +226,7 @@ namespace Moosek.Tests
             Assert.Null(CoverStore.Decode(png, 100));
         }
 
-        [Fact]
+        [PictureFact]
         public void La_miniatura_si_crea_una_volta_e_segue_i_cambi()
         {
             using var temp = new TempFolder();
@@ -242,7 +248,7 @@ namespace Moosek.Tests
             Assert.Equal(2, Directory.GetFiles(temp.File("copertine")).Length);
         }
 
-        [Fact]
+        [PictureFact]
         public void Un_immagine_rotta_o_assente_non_da_errori()
         {
             using var temp = new TempFolder();
@@ -252,7 +258,7 @@ namespace Moosek.Tests
             Assert.Null(store.Thumb(new Track(@"C:\niente.mp3") { Cover = CoverSource.Folder, CoverFile = temp.File("rotta.jpg") }, 40));
         }
 
-        [Fact]
+        [PictureFact]
         public void Una_foto_enorme_si_riduce_e_un_formato_insolito_diventa_jpeg()
         {
             var small = TagTests.Jpeg(300, 200, Colors.Red);
@@ -263,7 +269,7 @@ namespace Moosek.Tests
             Assert.Null(CoverStore.Prepare(new byte[] { 1, 2, 3, 4, 5 }));
         }
 
-        [Fact]
+        [PictureFact]
         public void Chi_non_ha_copertina_usa_quella_del_suo_album()
         {
             Track with = new Track(@"C:\a\1.mp3") { Title = "1", Album = "A", Artist = "X", Cover = CoverSource.Embedded }, without = new Track(@"C:\a\2.mp3") { Title = "2", Album = "A", Artist = "X" };

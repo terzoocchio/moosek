@@ -17,8 +17,15 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Moosek.Mac\Moosek.Mac.csproj" />
     <!-- Le stesse prove di Windows, dove non c'entra Windows -->
-    <Compile Include="..\Moosek.Tests\*.cs" LinkBase="Comuni"
-             Exclude="..\Moosek.Tests\Window*.cs;..\Moosek.Tests\InstallationTests.cs;..\Moosek.Tests\PhotoTests.cs;..\Moosek.Tests\RealLibraryTests.cs;..\Moosek.Tests\ProgramTests.cs;..\Moosek.Tests\PaletteTests.cs" />
+    <Shared Include="..\Moosek.Tests\*.cs"
+            Exclude="..\Moosek.Tests\Window*.cs;..\Moosek.Tests\InstallationTests.cs;..\Moosek.Tests\PhotoTests.cs;..\Moosek.Tests\RealLibraryTests.cs;..\Moosek.Tests\ProgramTests.cs;..\Moosek.Tests\PaletteTests.cs" />
     <None Include="..\Moosek.Tests\Samples\**" Link="Samples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Con i percorsi scritti come sul Mac: C:\Musica diventa /C/Musica -->
+  <Target Name="SharedTests" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup><SharedFolder>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)Comuni</SharedFolder></PropertyGroup>
+    <RemoveDir Directories="$(SharedFolder)" />
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/../../strumenti/prove-mac.py&quot; &quot;$(MSBuildProjectDirectory)/../Moosek.Tests&quot; &quot;$(SharedFolder)&quot;" />
+    <ItemGroup><Compile Include="@(Shared->'$(SharedFolder)/%(Filename)%(Extension)')" /></ItemGroup>
+  </Target>
 </Project>

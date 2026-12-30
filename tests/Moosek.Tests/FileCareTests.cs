@@ -365,17 +365,24 @@ namespace Moosek.Tests
             Assert.False(File.Exists(file) || Directory.Exists(folder));
             foreach (var item in taken.Where(t => t.Path != missing))
             {
-                string inside = item.Inside!, note = Path.Combine(Path.GetDirectoryName(inside)!, "$I" + Path.GetFileName(inside).Substring(2));
+                string inside = item.Inside!;
                 Assert.True(File.Exists(inside) || Directory.Exists(inside));
+#if MAC
+                bin.Return(item);
+                Assert.False(File.Exists(inside) || Directory.Exists(inside));
+#else
+                string note = Path.Combine(Path.GetDirectoryName(inside)!, "$I" + Path.GetFileName(inside).Substring(2));
                 Assert.True(File.Exists(note));
                 bin.Return(item);
                 Assert.False(File.Exists(note)); // nel Cestino non resta traccia di queste prove
+#endif
             }
             Assert.Equal(new FileInfo(Signal.Sample("impulso.m4a")).Length, new FileInfo(file).Length);
             Assert.True(File.Exists(Path.Combine(folder, "impulso.mp3")));
             Assert.Throws<IOException>(() => bin.Return(taken.Single(t => t.Path == file)));
         }
 
+#if !MAC // sul Mac anche un file aperto può andare nel Cestino
         [Fact]
         public void Un_file_in_uso_resta_dov_e_e_gli_altri_vanno()
         {
@@ -389,6 +396,7 @@ namespace Moosek.Tests
             bin.Return(taken.Single(t => t.Path == free));
             Assert.True(File.Exists(free));
         }
+#endif
     }
 
     /// <summary>Un cestino finto: una cartella.</summary>
@@ -809,7 +817,11 @@ namespace Moosek.Tests
             Add(@"Vera\1.m4a", "Uno", 1);
             Scan();
             string link = _temp.File("Altra strada");
+#if MAC
+            Directory.CreateSymbolicLink(link, Path.Combine(_music, "Vera"));
+#else
             using (var make = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + Path.Combine(_music, "Vera") + "\"") { CreateNoWindow = true, UseShellExecute = false })!) make.WaitForExit();
+#endif
             try
             {
                 var outcome = Run(_keeper.Recycle(new[] { (new Track(Path.Combine(link, "1.m4a")), Find(@"Vera\1.m4a"), true) }));

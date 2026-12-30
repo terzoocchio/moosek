@@ -2,6 +2,8 @@
 
 Un lettore per la musica che hai sul PC. È un file solo da un megabyte e mezzo, si apre in circa un secondo anche con migliaia di brani e, quando lo chiudi, non lascia niente in funzione.
 
+**[Scaricalo per Windows o per Mac](https://github.com/terzoocchio/moosek/releases/latest).** È gratuito e a codice aperto. Queste pagine descrivono la versione per Windows; che cosa cambia [su Mac](#su-mac) è più sotto.
+
 ![La finestra di Moosek: a sinistra il brano in ascolto con il testo, a destra gli album](docs/immagini/moosek.png)
 
 ## Che cosa fa
@@ -68,16 +70,27 @@ Nella pagina Playlist altri tre elenchi si compilano da soli: «Aggiunti di rece
 
 ## Installarlo
 
-Apri `dist\Moosek-Setup.exe`. Non servono i permessi di amministratore. Moosek va nel menu Start e in «Apri con» dei file musicali, e si apre.
+Scarica `Moosek-Setup.exe` dalla [pagina delle versioni](https://github.com/terzoocchio/moosek/releases/latest) e aprilo. Non servono i permessi di amministratore. Moosek va nel menu Start e in «Apri con» dei file musicali, e si apre.
 
 Per aprire la musica sempre con Moosek, sceglilo in Impostazioni di Windows, App, App predefinite.
 
-Se preferisci non installare niente, `dist\Moosek.exe` si apre e funziona così com'è. È lo stesso file con un altro nome.
+Se preferisci non installare niente, `Moosek.exe` si apre e funziona così com'è. È lo stesso file con un altro nome.
 
 - **Serve** Windows 10 dalla versione 1903, oppure Windows 11.
 - **Al primo avvio Windows può avvisarti** che il programma non è riconosciuto, perché non ha una firma digitale a pagamento. Scegli «Ulteriori informazioni», poi «Esegui comunque».
 - **Per toglierlo** vai in App e funzionalità. La musica resta dov'è; sulle playlist e sulle impostazioni decidi tu.
 - **Per aggiornarlo** apri il nuovo `Moosek-Setup.exe`, anche con Moosek in funzione. Non serve disinstallare: playlist, impostazioni e ascolti restano.
+
+## Su Mac
+
+Serve macOS 14 o successivo. Dalla [pagina delle versioni](https://github.com/terzoocchio/moosek/releases/latest) scarica il DMG «Apple-Silicon» se il tuo Mac ha un processore M1 o successivo, «Intel» se è più vecchio. Aprilo e trascina Moosek in Applicazioni.
+
+**Al primo avvio macOS lo blocca**, perché non ha la firma a pagamento di Apple. Chiudi l'avviso, vai in Impostazioni di Sistema, Privacy e sicurezza, scorri in fondo e scegli «Apri comunque». Si fa una volta sola.
+
+- **Mancano ancora** «Da sistemare», la creazione di playlist con regole, il mini-player e la copertina a tutta finestra. L'elenco completo è in [macos.md](docs/macos.md).
+- **Formati:** MP3, M4A, FLAC, WAV e AIFF si aprono da soli. Per gli altri, WMA e OGG compresi, serve FFmpeg: con [Homebrew](https://brew.sh) si installa scrivendo `brew install ffmpeg` nel Terminale.
+- **Scorciatoie:** quasi sempre `⌘` al posto di `Ctrl`. L'elenco è nelle impostazioni.
+- **I dati** stanno in `~/Library/Application Support/Moosek`, ciò che si ricostruisce in `~/Library/Caches/Moosek`.
 
 ## Formati
 
@@ -159,8 +172,9 @@ Il risultato finisce in `dist`. Con `-Prove` esegue prima le prove automatiche, 
 
 | Cartella | Contenuto |
 |---|---|
-| `src/Moosek` | il programma |
-| `tests/Moosek.Tests` | le prove, su file sintetici |
+| `src/Moosek` | il programma per Windows, e il nucleo in comune con quello per Mac |
+| `src/Moosek.Mac` | la versione per Mac: finestra, suono e codec. Si compila solo su un Mac, con .NET 10 |
+| `tests` | le prove, su file sintetici, per i due sistemi |
 | `strumenti` | gli script che hanno prodotto icone, marchio, carattere e le copertine inventate delle immagini qui sopra, e uno che occupa i processori per provare Moosek a computer pieno |
 | `docs` | [il progetto](docs/superpowers/specs/2026-12-27-moosek-design.md), con le scelte e le ragioni, e i piani di lavoro della [prima versione](docs/superpowers/plans/2026-12-27-moosek.md) e della [1.1](docs/superpowers/plans/2026-12-28-moosek-otto-funzioni.md) |
 
@@ -168,4 +182,6 @@ Il risultato finisce in `dist`. Con `-Prove` esegue prima le prove automatiche, 
 
 ## Licenze
 
-Dentro `Moosek.exe` ci sono [TagLibSharp](https://github.com/mono/taglib-sharp) (LGPL 2.1), il carattere [National Park](https://github.com/benhoepner/National-Park) (OFL 1.1) e le icone [Phosphor](https://phosphoricons.com) (MIT). I testi completi si leggono dalle impostazioni, in fondo. FFmpeg non è incluso.
+Moosek ha licenza [MIT](LICENSE): puoi usarlo, cambiarlo e ridistribuirlo.
+
+Dentro `Moosek.exe` ci sono [TagLibSharp](https://github.com/mono/taglib-sharp) (LGPL 2.1), il carattere [National Park](https://github.com/benhoepner/National-Park) (OFL 1.1) e le icone [Phosphor](https://phosphoricons.com) (MIT). I testi completi si leggono dalle impostazioni, in fondo. La versione per Mac contiene anche [Avalonia](https://avaloniaui.net), [SkiaSharp](https://github.com/mono/SkiaSharp), HarfBuzz e [.NET](https://dotnet.microsoft.com): i loro testi sono in `src/Moosek.Mac/Licenze`. FFmpeg non è incluso.

@@ -230,8 +230,14 @@ namespace Moosek.Tests
         [Fact]
         public void M3u_risolve_percorsi_relativi_assoluti_e_uri()
         {
+#if MAC
+            const string root = "/d.mp3";
+            Assert.Equal(new[] { "/C/M/sotto/a.mp3" }, PlaylistFile.Parse("sotto" + (char)92 + "a.mp3", "/C/M/lista.m3u")); // scritta su Windows
+#else
+            const string root = @"C:\d.mp3";
+#endif
             string text = "#EXTM3U\r\n#EXTINF:200,Artista - Titolo\r\nsotto\\a.mp3\r\n..\\b.mp3\r\nD:\\x\\c.mp3\r\nfile:///D:/x/con%20spazio.mp3\r\nhttp://radio.example/s\r\n\r\n\\d.mp3\r\n";
-            Assert.Equal(new[] { @"C:\M\sotto\a.mp3", @"C:\b.mp3", @"D:\x\c.mp3", @"D:\x\con spazio.mp3", @"C:\d.mp3" }, PlaylistFile.Parse(text, @"C:\M\lista.m3u"));
+            Assert.Equal(new[] { @"C:\M\sotto\a.mp3", @"C:\b.mp3", @"D:\x\c.mp3", @"D:\x\con spazio.mp3", root }, PlaylistFile.Parse(text, @"C:\M\lista.m3u"));
         }
 
         [Fact]
@@ -262,7 +268,12 @@ namespace Moosek.Tests
         public void Quello_che_si_scrive_si_rilegge_uguale()
         {
             using var temp = new TempFolder();
-            var tracks = new[] { new Track(@"C:\M\Città.mp3") { Title = "Città", Artist = "X", DurationMs = 61500 }, new Track(@"\\nas\musica\y.flac") };
+#if MAC
+            const string other = "/Volumes/nas/musica/y.flac";
+#else
+            const string other = @"\\nas\musica\y.flac";
+#endif
+            var tracks = new[] { new Track(@"C:\M\Città.mp3") { Title = "Città", Artist = "X", DurationMs = 61500 }, new Track(other) };
             PlaylistFile.Write(temp.File("p.m3u8"), tracks.Select(t => (t.Path, (Track?)t)));
             Assert.Equal(tracks.Select(t => t.Path), PlaylistFile.Read(temp.File("p.m3u8")));
             Assert.Contains("#EXTINF:62,X - Città", File.ReadAllText(temp.File("p.m3u8")));
