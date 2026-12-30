@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  Restored /Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj (in 5.79 sec).
+/Users/runner/work/moosek/moosek/src/Moosek.Mac/UI/MainWindow.cs(174,66): warning CS0618: 'DragEventArgs.Data' is obsolete: 'Use DataTransfer instead.' [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+/Users/runner/work/moosek/moosek/src/Moosek.Mac/Mac/ObjC.cs(30,44): warning CS0649: Field 'ObjC.Range.Start' is never assigned to, and will always have its default value [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+  Moosek.Mac -> /Users/runner/work/moosek/moosek/src/Moosek.Mac/bin/Release/net10.0/Moosek.dll
+
+Build succeeded.
+
+/Users/runner/work/moosek/moosek/src/Moosek.Mac/UI/MainWindow.cs(174,66): warning CS0618: 'DragEventArgs.Data' is obsolete: 'Use DataTransfer instead.' [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+/Users/runner/work/moosek/moosek/src/Moosek.Mac/Mac/ObjC.cs(30,44): warning CS0649: Field 'ObjC.Range.Start' is never assigned to, and will always have its default value [/Users/runner/work/moosek/moosek/src/Moosek.Mac/Moosek.Mac.csproj]
+    2 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:19.87
