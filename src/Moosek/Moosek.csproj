@@ -4,7 +4,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Moosek</RootNamespace>
     <AssemblyName>Moosek</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Moosek</Product>
     <AssemblyTitle>Moosek</AssemblyTitle>
     <Description>Lettore musicale leggero per Windows</Description>

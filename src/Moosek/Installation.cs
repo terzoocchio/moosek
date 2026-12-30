@@ -44,7 +44,7 @@ namespace Moosek
 
         public static Installation ForUser => new Installation(AppPaths.Program, AppPaths.StartMenu, AppPaths.Software);
         public static string ThisExe => typeof(Installation).Assembly.Location;
-        private static Version ThisVersion { get { var v = typeof(Installation).Assembly.GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
+        public static Version ThisVersion { get { var v = typeof(Installation).Assembly.GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
 
         public string Exe => Path.Combine(_folder, "Moosek.exe");
 

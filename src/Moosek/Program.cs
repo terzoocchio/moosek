@@ -32,13 +32,14 @@ namespace Moosek
 
             var files = new List<string>();
             bool install = Path.GetFileName(Installation.ThisExe).IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0; // Moosek-Setup.exe è Moosek con un altro nome
-            bool uninstall = false, silent = false, installed = false;
+            bool uninstall = false, silent = false, installed = false, updated = false;
             for (int i = 0; i < args.Length; i++)
                 switch (args[i])
                 {
                     case "--profilo" when i + 1 < args.Length: AppPaths.UseFolder(Path.GetFullPath(args[++i])); break;
                     case "--installa": install = true; break;
                     case "--installato": installed = true; break;
+                    case "--aggiornato": updated = true; break;
                     case "--disinstalla": uninstall = true; break;
                     case "--silenzioso": silent = true; break;
                     default: files.Add(FullPath(args[i])); break;
@@ -48,7 +49,7 @@ namespace Moosek
             if (install && problem == null) return 0;
 
             HeadStart.Graphics();
-            return Run(files, installed, problem);
+            return Run(files, updated ? "Moosek è aggiornato alla versione " + Installation.ThisVersion.ToString(3).TrimEnd('0').TrimEnd('.') + ". Playlist e impostazioni sono rimaste come le avevi." : installed ? "Moosek è installato. Lo trovi nel menu Start e in «Apri con»." : null, problem);
         }
 
         /// <summary>Dal prompt dei comandi arrivano anche percorsi relativi, e il Moosek già aperto parte da un'altra cartella.</summary>
@@ -65,9 +66,10 @@ namespace Moosek
             {
                 SingleInstance.CloseOther();
                 var installation = Installation.ForUser;
+                bool update = installation.Version is Version before && before < Installation.ThisVersion;
                 installation.Install(Installation.ThisExe);
                 string profile = AppPaths.Profile == null ? "" : $" --profilo \"{AppPaths.Profile}\\.\""; // il punto: una barra in fondo si mangerebbe le virgolette
-                Process.Start(new ProcessStartInfo(installation.Exe, "--installato" + profile) { UseShellExecute = false, WorkingDirectory = AppPaths.Program })?.Dispose();
+                Process.Start(new ProcessStartInfo(installation.Exe, (update ? "--aggiornato" : "--installato") + profile) { UseShellExecute = false, WorkingDirectory = AppPaths.Program })?.Dispose();
                 return null;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is SecurityException || e is Win32Exception) { Log(e); return e.Message; }
@@ -109,7 +111,7 @@ namespace Moosek
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Run(List<string> files, bool installed, string? problem)
+        private static int Run(List<string> files, string? welcome, string? problem)
         {
             TaskScheduler.UnobservedTaskException += (s, e) => Log(e.Exception);
 
@@ -150,7 +152,7 @@ namespace Moosek
             window.Show();
             HeadStart.Done();
             if (files.Count > 0) window.OpenFromOutside(files);
-            if (installed) window.Notify(new Notice { Text = "Moosek è installato. Lo trovi nel menu Start e in «Apri con»." });
+            if (welcome != null) window.Notify(new Notice { Text = welcome });
             if (problem != null) window.Notify(new Notice { Text = "Non riesco a installare Moosek, ma da qui funziona lo stesso. " + problem, IsError = true });
             int code = app.Run();
             core.Dispose();

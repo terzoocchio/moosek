@@ -68,7 +68,6 @@ namespace Moosek.UI
         private readonly DockPanel _view = new DockPanel();
         private readonly TileGrid _grid;
         private readonly Button _filterButton;
-        private readonly TextBlock _filterText = new TextBlock { Text = "Filtra" };
         private AlbumFilter? _filter; // vale finché Moosek è aperto: riaprendolo con metà degli album si penserebbe di averli persi
         private IReadOnlyList<Album> _shown = new Album[0];
         private Catalog? _seen;
@@ -82,12 +81,7 @@ namespace Moosek.UI
                 shell.Settings.AlbumSort = key;
                 Fill(fromTop: true);
             });
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            var icon = Icon.Named("Filter", 14);
-            icon.Margin = new Thickness(0, 0, 6, 0);
-            content.Children.Add(icon);
-            content.Children.Add(_filterText);
-            _filterButton = new Button { Style = Parts.Style("LinkButton"), Content = content, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+            _filterButton = new Button { Style = Parts.Style("LinkButton"), Content = "Filtra", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
             System.Windows.Automation.AutomationProperties.SetName(_filterButton, "Filtra gli album");
             _filterButton.Click += (s, e) => Menus.Open(FilterMenu(), _filterButton, _filterButton);
             var bar = new DockPanel { Margin = new Thickness(24, 4, 24, 12) };
@@ -139,7 +133,7 @@ namespace Moosek.UI
         {
             _seen = _shell.Library.Catalog;
             if (_filter != null) _filter = AlbumFilter.For(_seen.Albums).Find(f => IsSame(f, _filter)); // la libreria è cambiata: se non c'è più nessun album così, si torna a vederli tutti
-            _filterText.Text = _filter?.Name ?? "Filtra";
+            _filterButton.Content = _filter?.Name ?? "Filtra";
             _filterButton.SetResourceReference(Control.ForegroundProperty, _filter == null ? "Dim" : "Ink");
             IEnumerable<Album> albums = _filter == null ? _seen.Albums : _seen.Albums.Where(_filter.Accepts); // già in ordine di titolo
             switch (_shell.Settings.AlbumSort)

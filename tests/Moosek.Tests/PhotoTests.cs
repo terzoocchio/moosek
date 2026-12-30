@@ -63,6 +63,16 @@ namespace Moosek.Tests
             }
             Window.OpenAlbum(album, null);
             await Shot(theme, "04 un album");
+            Crate.Select("album");
+            var albums = (AlbumsPage)Crate.Page;
+            albums.Back(); // dall'album alla griglia
+            await ShotOfMenu(albums.FilterMenu(), Field<Button>(albums, "_filterButton"), "", theme, "04 filtro degli album");
+            Shell.ToggleFavorite(new[] { album.Tracks[0], album.Tracks[2] });
+            Shell.NewPlaylist(PlaylistRules.Parse("genere=" + Uri.EscapeDataString(album.Tracks[0].Genre) + ";dal=1990")!);
+            await Shot(theme, "04 playlist con regole");
+            Window.OpenSheet(new RulesSheet(Shell, Core.Playlists.Items.First(p => p.Rules != null)));
+            await Shot(theme, "07 regole");
+            Window.CloseSheet();
             Crate.StartSearch(album.Artist.Substring(0, 3));
             await Shot(theme, "05 ricerca");
             Crate.Select("brani");
@@ -81,7 +91,7 @@ namespace Moosek.Tests
             Player.Pause();
             await Shot(theme, "09 coda, brani simili");
             await PlayRecord();
-            foreach (string item in new[] { "Ferma", "Uscita" }) await ShotOfMenu(Menus.ForListening(Shell), Sleeve.OptionsButton, item, theme, "10 opzioni di ascolto, " + item.ToLowerInvariant());
+            foreach (string item in new[] { "Ferma", "Uscita", "Dissolvenza" }) await ShotOfMenu(Menus.ForListening(Shell), Sleeve.OptionsButton, item, theme, "10 opzioni di ascolto, " + item.ToLowerInvariant());
             Core.Sleep.Start(TimeSpan.FromMinutes(30));
             Sleeve.LyricsTab.IsChecked = true;
             await Shot(theme, "11 timer");
@@ -107,9 +117,10 @@ namespace Moosek.Tests
             await OpenLibrary("chiaro", messy: true);
             Crate.Select("sistemare");
             var page = (FixPage)Crate.Page;
-            foreach (string part in new[] { "Dati mancanti", "Scritti male", "Doppioni", "Nomi dei file" })
+            foreach (string part in new[] { "Dati mancanti", "Scritti male", "Doppioni", "Copertine", "Nomi dei file" })
             {
                 page.Open(part);
+                await Until(() => part != "Copertine" || !Field<TextBlock>(page.Part, "_status").Text.StartsWith("Guardo"), "copertine guardate");
                 await Until(() => page.Part.IsLoaded && page.Part.Shown.OfType<DuplicateRow>().All(r => r.IsKnown), part, 90);
                 Assert.InRange(page.Part.Shown.Count, FewestRows, int.MaxValue);
                 await Shot("sistemare", part);
@@ -197,18 +208,21 @@ namespace Moosek.Tests
             await Task.Delay(250); // la copertina grande e i suoi colori
             await Until(() => (int)CoversLoading.GetValue(null)! == 0, "copertine caricate");
             _folders.Add(folder = Project.Results(Path.Combine(Place, folder)));
-            Save((FrameworkElement)VisualTreeHelper.GetChild(Window, 0), Path.Combine(folder, name + ".png"));
+            Save((FrameworkElement)VisualTreeHelper.GetChild(Window, 0), Path.Combine(folder, name + ".png"), Sharpness);
             int menu = 0;
             var window = new WindowInteropHelper(Window).Handle;
             foreach (var source in PresentationSource.CurrentSources.OfType<HwndSource>().Where(s => s.Handle != window))
-                if (source.RootVisual is FrameworkElement popup && popup.IsVisible && popup.ActualWidth > 0) Save(popup, Path.Combine(folder, $"{name}, menu {++menu}.png"));
+                if (source.RootVisual is FrameworkElement popup && popup.IsVisible && popup.ActualWidth > 0) Save(popup, Path.Combine(folder, $"{name}, menu {++menu}.png"), Sharpness);
         }
 
         private static readonly FieldInfo CoversLoading = typeof(CoverLoader).GetField("_running", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-        private static void Save(FrameworkElement element, string path)
+        /// <summary>Quanti punti per ogni unità di misura della finestra.</summary>
+        protected double Sharpness { get; set; } = 1;
+
+        private static void Save(FrameworkElement element, string path, double sharpness)
         {
-            var picture = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            var picture = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * sharpness), (int)Math.Ceiling(element.ActualHeight * sharpness), 96 * sharpness, 96 * sharpness, PixelFormats.Pbgra32);
             picture.Render(element);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(picture));
@@ -257,6 +271,58 @@ namespace Moosek.Tests
             await Play(Find("Notte di San Rocco"), 131);
             Sleeve.QueueTab.IsChecked = true;
             await Shot("readme", "moosek-scuro");
+            Shell.SetBands(new double[] { 4, 3, 2, 0, -1, -1, 1, 2, 3, 3 });
+            Window.OpenSheet(new EqualizerSheet(Shell));
+            await Shot("readme", "moosek-equalizzatore");
+        });
+
+        /// <summary>Il doppio più fitte, da mettere dentro le grafiche per i social.</summary>
+        [Fact]
+        public void Le_immagini_per_i_social() => Run(async () =>
+        {
+            Sharpness = 2;
+            await OpenLibrary("chiaro");
+            VisualTreeHelper.SetRootDpi(Window, new DpiScale(2, 2)); // anche le copertine si leggono grandi il doppio
+            await Play(Find("Quasi estate"), 65.6);
+            Shell.ToggleFavorite(new[] { Find("Quasi estate") });
+            Crate.Notifications.Visibility = Visibility.Hidden;
+            Crate.Select("album");
+            await Shot("social", "album");
+            ((SleeveView.IFrame)Window).ToggleFull();
+            await Shot("social", "testo");
+            ((SleeveView.IFrame)Window).ToggleFull();
+            Shell.NewPlaylist(PlaylistRules.Parse("dal=2015;al=2019;ascolti=mai")!);
+            await Settle();
+            Window.OpenSheet(new RulesSheet(Shell, Core.Playlists.Items.First(p => p.Rules != null)));
+            await Shot("social", "regole");
+            Window.CloseSheet();
+            Window.SetTheme("scuro");
+            await Play(Find("Notte di San Rocco"), 131);
+            Crate.Select("brani");
+            Sleeve.QueueTab.IsChecked = true;
+            await Shot("social", "scuro");
+            Shell.SetBands(new double[] { 4, 3, 2, 0, -1, -1, 1, 2, 3, 3 });
+            Window.OpenSheet(new EqualizerSheet(Shell));
+            await Shot("social", "equalizzatore");
+            Window.CloseSheet();
+            Window.SetTheme("chiaro");
+            (Window.Width, Window.Height) = (420, 148);
+            await Shot("social", "mini");
+        });
+
+        [Fact]
+        public void L_immagine_social_di_Da_sistemare() => Run(async () =>
+        {
+            Sharpness = 2;
+            await OpenLibrary("chiaro", messy: true);
+            VisualTreeHelper.SetRootDpi(Window, new DpiScale(2, 2));
+            await Play(Find("Controluce"));
+            Player.Pause();
+            Crate.Select("sistemare");
+            var page = (FixPage)Crate.Page;
+            page.Open("Scritti male");
+            await Until(() => page.Part.IsLoaded, "scritti male");
+            await Shot("social", "sistemare");
         });
 
         [Fact]

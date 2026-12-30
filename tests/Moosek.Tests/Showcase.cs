@@ -74,7 +74,7 @@ namespace Moosek.Tests
             return songs;
         }
 
-        /// <summary>Ci mette il disordine che si trova nelle librerie vere: dati scritti male, un disco doppio, copertine mancanti.</summary>
+        /// <summary>Ci mette il disordine che si trova nelle librerie vere: dati scritti male, un disco doppio, copertine mancanti o di un altro disco.</summary>
         /// <returns>Quanti brani ha aggiunto.</returns>
         public static int Mess(string music)
         {
@@ -88,6 +88,9 @@ namespace Moosek.Tests
             Edit("Oreste Nardelli", "Mille passi", 4, new TagEdit { Album = "Il meglio di Oreste Nardelli", Number = 11, Year = 2019 });
             for (int number = 1; number <= 6; number++) Edit("Sirio Nove", "Moto ondoso", number, new TagEdit { Album = "Moto ondoso (CD1)" });
             foreach (string cover in new[] { @"Aura Selvatica\Il giardino dei venti", @"Quartetto Brughiera\Domenica sera" }) File.Delete(Path.Combine(music, cover, "cover.jpg"));
+
+            string Art(string album) => Signal.Sample(@"copertine\" + album + ".jpg");
+            for (int number = 1; number <= 6; number++) Edit("Lidia Orsenigo", "Cartoline", number, new TagEdit { Cover = File.ReadAllBytes(Art(number == 5 ? "Sale" : "Cartoline")) });
 
             string album = Path.Combine(music, "Marta Verri", "Quasi estate");
             Copy(album, Path.Combine(music, "Da ordinare", "Marta Verri - Quasi estate"));

@@ -109,9 +109,12 @@ namespace Moosek.Tests
             var page = (AlbumsPage)Crate.Page;
             string[] Shown() => All<AlbumTile>(page.View).Where(t => t.IsVisible && t.Album != null).Select(t => t.Album!.Title).OrderBy(t => t).ToArray();
             Assert.Equal(new[] { "Due", "Uno" }, Shown());
+            string Label() => TextOf(All<TextBlock>(Field<Button>(page, "_filterButton")).Single(b => b.ActualWidth > 0));
+            Assert.Equal("Filtra", Label());
             Pick(page.FilterMenu(), "Jazz");
             await Settle();
             Assert.Equal(new[] { "Due" }, Shown());
+            Assert.Equal("Jazz", Label());
             Assert.Equal(("Brina", "Jazz"), (page.Playable.Item1.Single().Title, page.Playable.Item2));
             Press(Key.Back, Crate);
             await Settle();
