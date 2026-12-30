@@ -1,7 +1,5 @@
 # Moosek sui social: che cosa pubblicare e dove
 
-Dove c'è **[link]** va l'indirizzo da cui si scarica Moosek.
-
 ## Le immagini
 
 | Cartella | Misure | Dove |
@@ -20,7 +18,7 @@ Artisti, dischi e canzoni nelle schermate sono inventati: si possono pubblicare 
 
 **Una riga.** Moosek, lettore musicale per Windows. Per chi la musica ce l'ha ancora nei file.
 
-**Per la biografia (Instagram, X).** Il lettore musicale per chi la musica ce l'ha ancora nei file. Per Windows 10 e 11. [link]
+**Per la biografia (Instagram, X).** Il lettore musicale per chi la musica ce l'ha ancora nei file. Per Windows 10 e 11. https://github.com/terzoocchio/moosek/releases/latest
 
 **Per la pagina (Facebook, LinkedIn, YouTube).** Moosek suona la musica che hai sul PC. È un file da 1,7 MB, si apre in circa un secondo anche con migliaia di brani e prende i colori dal disco che stai ascoltando. Mostra i testi, ha un equalizzatore a dieci bande e aiuta a rimettere in ordine una libreria trascurata. Non chiede account e non ha pubblicità.
 
@@ -34,7 +32,7 @@ Artisti, dischi e canzoni nelle schermate sono inventati: si possono pubblicare 
 >
 > Mostra il testo della canzone, ha un equalizzatore a dieci bande e trova titoli scritti male, doppioni e copertine sbagliate. Le correzioni le decidi tu, e si annullano tutte.
 >
-> Si scarica da qui: [link]
+> Si scarica da qui: https://github.com/terzoocchio/moosek/releases/latest
 >
 > #musica #windows #mp3 #flac
 
@@ -48,27 +46,27 @@ Su Instagram i link nel testo non si aprono: al posto dell'ultima riga scrivi «
 >
 > La parte meno comune è quella che mette in ordine la libreria: propone le correzioni, spiega il perché di ognuna e lascia decidere a chi ascolta. Nel dubbio, non propone.
 >
-> [link]
+> https://github.com/terzoocchio/moosek/releases/latest
 
 ### X, con «orizzontali/colore»
 
-> Moosek è un lettore musicale per Windows. Un file da 1,7 MB, niente account, niente pubblicità. Prende i colori dal disco che stai ascoltando. [link]
+> Moosek è un lettore musicale per Windows. Un file da 1,7 MB, niente account, niente pubblicità. Prende i colori dal disco che stai ascoltando. https://github.com/terzoocchio/moosek/releases/latest
 
 ### Testo della canzone, con «orizzontali/testo» o la storia 3
 
-> Se di una canzone esiste il testo sincronizzato, Moosek lo trova e lo fa scorrere con la voce. Un clic su una riga, e la canzone va lì. [link]
+> Se di una canzone esiste il testo sincronizzato, Moosek lo trova e lo fa scorrere con la voce. Un clic su una riga, e la canzone va lì. https://github.com/terzoocchio/moosek/releases/latest
 
 ### Equalizzatore, con «orizzontali/equalizzatore» o la storia 4
 
-> Alzi i bassi e la musica gracchia? In Moosek no: quando alzi una banda, tutto il resto scende quanto basta. Dieci bande, nove regolazioni pronte. [link]
+> Alzi i bassi e la musica gracchia? In Moosek no: quando alzi una banda, tutto il resto scende quanto basta. Dieci bande, nove regolazioni pronte. https://github.com/terzoocchio/moosek/releases/latest
 
 ### Libreria in ordine, con «orizzontali/in ordine»
 
-> «03 - Tutto bene», «teo marangon», «Moto ondoso (CD1)». Moosek trova i dati scritti male, ti mostra come diventerebbero e aspetta il tuo sì. [link]
+> «03 - Tutto bene», «teo marangon», «Moto ondoso (CD1)». Moosek trova i dati scritti male, ti mostra come diventerebbero e aspetta il tuo sì. https://github.com/terzoocchio/moosek/releases/latest
 
 ### Mini-player, con «quadrati/mini»
 
-> Ctrl+M e Moosek diventa piccolo, in primo piano, mentre fai altro. [link]
+> Ctrl+M e Moosek diventa piccolo, in primo piano, mentre fai altro. https://github.com/terzoocchio/moosek/releases/latest
 
 ## Che cosa rispondere
 

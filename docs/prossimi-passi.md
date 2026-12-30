@@ -32,7 +32,7 @@ I limiti già noti sono in fondo al [progetto](superpowers/specs/2026-12-27-moos
 
 ## Migliorie possibili
 
-Le otto proposte con la 1.1 sono tutte nella 1.2, insieme all'equalizzatore. Per macOS vedi [macos.md](macos.md). Scrivi le prossime nei tuoi appunti.
+Le otto proposte con la 1.1 sono tutte nella 1.2, insieme all'equalizzatore. Che cosa manca alla versione per Mac è in [macos.md](macos.md). Scrivi le prossime nei tuoi appunti.
 
 **Solo se un giorno lo dai ad altri**
 

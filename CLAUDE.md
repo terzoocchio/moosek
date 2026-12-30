@@ -2,12 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Moosek è un lettore musicale per Windows: un exe solo, WPF su .NET Framework 4.8, C# 8. Interfaccia, commenti, documenti e nomi delle prove sono in italiano; gli identificatori in inglese.
+Moosek è un lettore musicale per Windows: un exe solo, WPF su .NET Framework 4.8, C# 8. C'è anche una versione per Mac, con lo stesso nucleo e la finestra in Avalonia. Interfaccia, commenti, documenti e nomi delle prove sono in italiano; gli identificatori in inglese.
 
 - [README.md](README.md): che cosa fa, per chi lo usa.
 - [docs/superpowers/specs/2026-12-27-moosek-design.md](docs/superpowers/specs/2026-12-27-moosek-design.md): come si comporta e perché. Va letto prima di cambiare un comportamento e aggiornato insieme al codice.
 - [social/testi.md](social/testi.md): immagini e testi per i social. Le immagini le rifà `strumenti/social.py` dalle schermate di `foto\social`, copiate in `social/schermate`.
-- [docs/macos.md](docs/macos.md): perché non c'è un DMG e che cosa servirebbe.
+- [docs/macos.md](docs/macos.md): la versione per Mac, che cosa le manca rispetto a Windows e che cosa resta da provare.
 - [docs/prossimi-passi.md](docs/prossimi-passi.md): che cosa resta da provare dal vero, gli appunti dell'utente, le migliorie possibili.
 
 ## Comandi
@@ -56,6 +56,12 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 **Scrivere nei file.** Etichette (`TagService`), doppioni e nomi (`FileKeeper`) passano dallo stesso turno, `TagService.InTurn`: un lavoro alla volta. Intanto la scansione aspetta (`LibraryService.Hold`) e il motore lascia il file (`AudioEngine.WhileReleased`). Ogni lavoro restituisce un `EditOutcome` con ciò che non è riuscito e come annullarlo.
 
 **Finestra.** `Shell` contiene tutte le azioni: pulsanti, menu e tasti chiamano quelle, e lì si registra l'annullamento. `IStage` è ciò che solo la finestra sa fare. A sinistra la Copertina (`UI/Sleeve`), a destra lo Scaffale (`UI/Crate`) con le pagine (`IPage`) e i fogli che ci entrano sopra (`ISheet`). In `UI/Fix` ogni parte di «Da sistemare» eredita da `FixPart`; le sue regole stanno in `Library` (`Untidy`, `Duplicates`, `FileNames`) e non sanno niente della finestra.
+
+## La versione per Mac
+
+`src/Moosek.Mac` (.NET 10, Avalonia 11.3, C# 12) compila gli stessi file del nucleo più `Shell`, `AlbumCovers` e `Palette`, con il simbolo `MAC`. **Un file condiviso deve restare C# 8 e compilare per entrambi:** ciò che dipende dal sistema sta in `Here.cs` (percorsi, maiuscole), negli alias `SystemOutput` e `SystemDecoder`, nei file `*.Windows.cs` e `Mac/*`, e solo in ultima istanza dietro `#if MAC`. L'interfaccia (`src/Moosek.Mac/UI`) è scritta a parte: un comportamento cambiato su Windows va riportato lì a mano.
+
+Dal PC non si compila: lo fa GitHub Actions (`.github/workflows/mac.yml`) a ogni push sul ramo `mac`, per processori Apple e Intel. Resoconti e immagini delle pagine finiscono nei rami `risultati-*`, che si leggono con `git fetch`. `tests/Moosek.Mac.Tests` riusa le prove di `tests/Moosek.Tests` e usa la finestra con Avalonia.Headless; `strumenti/mac.sh` fa il DMG, lo monta e apre l'app da lì.
 
 ## Dove ci si aggancia
 

@@ -15,8 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { macchina: macos-15, tipo: arm64 }
-          - { macchina: macos-15-intel, tipo: x64 }
+          - { macchina: macos-15, tipo: arm64, nome: arm64 }
+          - { macchina: macos-26, tipo: arm64, nome: arm64-26 } # l'ultimo macOS; e se di un tipo non ce n'è di liberi, resta l'altro
+          - { macchina: macos-15-intel, tipo: x64, nome: x64 }
     runs-on: ${{ matrix.macchina }}
     timeout-minutes: 40
     steps:
@@ -24,10 +25,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - name: Strumenti
+        timeout-minutes: 6
+        continue-on-error: true # senza FFmpeg si provano solo i formati che macOS legge da sé
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
         run: |
           mkdir -p esito
           sw_vers | tee esito/macchina.txt
-          brew install ffmpeg > esito/brew.txt 2>&1 || true
+          brew install --force-bottle ffmpeg > esito/brew.txt 2>&1 || true
+          which ffmpeg | tee -a esito/macchina.txt || true
       - name: Compila
         run: |
           set -o pipefail
@@ -44,13 +49,13 @@ jobs:
           set -o pipefail
           bash strumenti/mac.sh ${{ matrix.tipo }} esito 2>&1 | tee esito/pacchetto.txt
       - uses: actions/upload-artifact@v4
-        with: { name: "Moosek-${{ matrix.tipo }}", path: "esito/*.dmg", if-no-files-found: warn }
+        with: { name: "Moosek-${{ matrix.nome }}", path: "esito/*.dmg", if-no-files-found: warn }
       - name: Resoconto
         if: always()
         run: |
           cd esito
           rm -f *.dmg
-          git init -q -b risultati-${{ matrix.tipo }}
+          git init -q -b risultati-${{ matrix.nome }}
           git add -A
           git -c user.name=azioni -c user.email=azioni@users.noreply.github.com commit -qm "Esito ${{ github.sha }} ${{ job.status }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/risultati-${{ matrix.tipo }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/risultati-${{ matrix.nome }}
