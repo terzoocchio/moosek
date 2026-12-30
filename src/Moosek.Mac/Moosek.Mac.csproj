@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Moosek</RootNamespace>
+    <AssemblyName>Moosek</AssemblyName>
+    <Version>1.2.0</Version>
+    <Product>Moosek</Product>
+    <Description>Lettore musicale leggero per Mac</Description>
+    <NeutralLanguage>it-IT</NeutralLanguage>
+    <!-- Il nucleo è lo stesso di Windows, scritto in C# 8 -->
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS8765;CS8767;SYSLIB0014;CA1416</NoWarn>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PublishTrimmed>true</PublishTrimmed>
+    <!-- Solo ciò che si dichiara adatto: TagLibSharp cerca i suoi formati per nome -->
+    <TrimMode>partial</TrimMode>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="11.3.*" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Moosek\Library\**\*.cs;..\Moosek\Online\**\*.cs;..\Moosek\Playback\**\*.cs;..\Moosek\Tags\**\*.cs;..\Moosek\Audio\**\*.cs"
+             Exclude="..\Moosek\Tags\CoverStore.Windows.cs;..\Moosek\Audio\WasapiOutput.cs;..\Moosek\Audio\WindowsDecoder.cs;..\Moosek\Audio\MediaFoundation.cs;..\Moosek\Audio\ManagedStream.cs"
+             LinkBase="Nucleo" />
+    <Compile Include="..\Moosek\AppPaths.cs;..\Moosek\Core.cs;..\Moosek\Here.cs;..\Moosek\Json.cs;..\Moosek\RecycleBin.cs;..\Moosek\Settings.cs;..\Moosek\StableHash.cs" LinkBase="Nucleo" />
+    <Compile Include="..\Moosek\UI\Shell.cs;..\Moosek\UI\AlbumCovers.cs;..\Moosek\UI\Theme\Palette.cs" LinkBase="Nucleo" />
+    <AvaloniaResource Include="..\Moosek\Assets\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Moosek\Assets\Licenze\*.txt" LogicalName="Moosek.Licenze.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Moosek\UI\Theme\Icons.xaml" LogicalName="Moosek.Icone.xaml" />
+    <EmbeddedResource Include="Licenze\*.txt" LogicalName="Moosek.Licenze.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Moosek.Mac.Tests" />
+  </ItemGroup>
+</Project>

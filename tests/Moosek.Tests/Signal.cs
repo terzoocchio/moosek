@@ -18,21 +18,30 @@ namespace Moosek.Tests
         /// <param name="work">Ciò che si misura.</param>
         public static double Best(int times, double enough, System.Action work)
         {
-            double mhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 2000)), best = double.MaxValue;
+#if MAC
+            double Now() => clock_gettime_nsec_np(16) / 1e6; // CLOCK_THREAD_CPUTIME_ID
+#else
+            double mhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 2000));
+            double Now() { QueryThreadCycleTime(GetCurrentThread(), out ulong cycles); return cycles / mhz / 1000; }
+#endif
+            double best = double.MaxValue;
             var patience = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < times || best >= enough && patience.Elapsed.TotalSeconds < 30; i++)
             {
                 if (i >= times) System.Threading.Thread.Sleep(100);
-                QueryThreadCycleTime(GetCurrentThread(), out ulong before);
+                double before = Now();
                 work();
-                QueryThreadCycleTime(GetCurrentThread(), out ulong after);
-                best = Math.Min(best, (after - before) / mhz / 1000);
+                best = Math.Min(best, Now() - before);
             }
             return best;
         }
 
+#if MAC
+        [System.Runtime.InteropServices.DllImport("libSystem.dylib")] private static extern ulong clock_gettime_nsec_np(int clock);
+#else
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+#endif
 
         public static string Sample(string name)
         {
