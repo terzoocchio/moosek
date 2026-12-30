@@ -16,10 +16,14 @@
                 </StackPanel>
             </Grid>
             <!-- Titolo e artista -->
-            <StackPanel x:Name="InfoPart">
+            <Grid x:Name="InfoPart">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Button x:Name="FavoriteButton" Grid.Column="1" Style="{StaticResource IconButton}" VerticalAlignment="Top" Margin="8,-4,-8,-4"><ui:Icon x:Name="FavoriteIcon" Glyph="{StaticResource IconHeart}" /></Button>
+                <StackPanel>
                 <TextBlock x:Name="TitleText" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineStackingStrategy="BlockLineHeight" />
                 <Button x:Name="ArtistLink" Style="{StaticResource LinkButton}" Margin="0,2,0,0" />
-            </StackPanel>
+                </StackPanel>
+            </Grid>
             <!-- Forma d'onda, che è anche il cursore -->
             <Grid x:Name="WavePart" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>

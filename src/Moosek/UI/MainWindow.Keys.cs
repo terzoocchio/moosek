@@ -35,6 +35,7 @@ namespace Moosek.UI
                     case Key.F: if (_mini) return true; ShowCrate(); Crate.StartSearch(""); return true;
                     case Key.L: RevealCurrent(); return true;
                     case Key.M: ToggleMini(); return true;
+                    case Key.D: Sleeve.ToggleFavorite(); return true;
                     case Key.T: OpenSheet(new EqualizerSheet(_shell)); return true;
                     case Key.OemComma: OpenSheet(new SettingsSheet(_shell)); return true;
                     case Key.Up: player.Volume = Math.Min(1, player.Volume + 0.05); return true;
@@ -62,6 +63,7 @@ namespace Moosek.UI
                 return true;
             }
             if (with == ModifierKeys.Shift && (key == Key.Left || key == Key.Right)) { player.Seek(player.Position + TimeSpan.FromSeconds(key == Key.Left ? -5 : 5)); return true; }
+            if (with == (ModifierKeys.Control | ModifierKeys.Shift) && (key == Key.Left || key == Key.Right)) { Sleeve.ShiftLyrics(key == Key.Left ? SleeveView.LyricsStep : -SleeveView.LyricsStep); return true; }
             if (with != ModifierKeys.Control) return false;
             switch (key)
             {

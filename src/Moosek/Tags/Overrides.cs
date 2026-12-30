@@ -59,6 +59,26 @@ namespace Moosek.Tags
             lock (_gate) return _items.TryGetValue(path, out var fields) && fields.TryGetValue("testo", out var text) ? text as string ?? "" : null;
         }
 
+        /// <summary>Di quanti millisecondi il testo di questo file va mostrato prima. Negativo: dopo.</summary>
+        public int LyricsLead(string path)
+        {
+            lock (_gate) return _items.TryGetValue(path, out var fields) && fields.TryGetValue("anticipoTesto", out var lead) ? lead as int? ?? 0 : 0;
+        }
+
+        public void SetLyricsLead(string path, int milliseconds)
+        {
+            lock (_gate)
+            {
+                if (milliseconds != 0) FieldsOf(path)["anticipoTesto"] = milliseconds;
+                else
+                {
+                    if (!_items.TryGetValue(path, out var fields) || !fields.Remove("anticipoTesto")) return;
+                    if (fields.Count == 0) _items.Remove(path);
+                }
+                Save();
+            }
+        }
+
         /// <summary>Per i file con etichette: il testo sta lì, qui si annota che l'ha scritto l'utente. Con null lo si dimentica.</summary>
         public void KeepLyrics(string path, string? text)
         {

@@ -67,6 +67,10 @@ namespace Moosek.UI
         private readonly Shell _shell;
         private readonly DockPanel _view = new DockPanel();
         private readonly TileGrid _grid;
+        private readonly Button _filterButton;
+        private readonly TextBlock _filterText = new TextBlock { Text = "Filtra" };
+        private AlbumFilter? _filter; // vale finché Moosek è aperto: riaprendolo con metà degli album si penserebbe di averli persi
+        private IReadOnlyList<Album> _shown = new Album[0];
         private Catalog? _seen;
 
         public AlbumsPage(Shell shell)
@@ -78,30 +82,74 @@ namespace Moosek.UI
                 shell.Settings.AlbumSort = key;
                 Fill(fromTop: true);
             });
-            sorts.Margin = new Thickness(24, 4, 24, 12);
-            DockPanel.SetDock(sorts, Dock.Top);
-            _view.Children.Add(sorts);
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            var icon = Icon.Named("Filter", 14);
+            icon.Margin = new Thickness(0, 0, 6, 0);
+            content.Children.Add(icon);
+            content.Children.Add(_filterText);
+            _filterButton = new Button { Style = Parts.Style("LinkButton"), Content = content, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(_filterButton, "Filtra gli album");
+            _filterButton.Click += (s, e) => Menus.Open(FilterMenu(), _filterButton, _filterButton);
+            var bar = new DockPanel { Margin = new Thickness(24, 4, 24, 12) };
+            DockPanel.SetDock(_filterButton, Dock.Right);
+            bar.Children.Add(_filterButton);
+            bar.Children.Add(sorts);
+            DockPanel.SetDock(bar, Dock.Top);
+            _view.Children.Add(bar);
             _view.Children.Add(_grid);
         }
 
         public UIElement View => _view;
-        public (IReadOnlyList<Track>, string) Playable => (_shell.Library.Tracks, "Tutti i brani");
+        public (IReadOnlyList<Track>, string) Playable => _filter == null ? (_shell.Library.Tracks, "Tutti i brani") : (_shown.SelectMany(a => a.Tracks).ToList(), _filter.Name);
         public IReadOnlyList<Track> Selection => (System.Windows.Input.Keyboard.FocusedElement as AlbumTile)?.Album?.Tracks ?? (IReadOnlyList<Track>)new Track[0];
         public void TakeFocus() => _grid.FocusFirst();
-        public bool Back() => false;
+        public bool Back()
+        {
+            if (_filter == null) return false;
+            SetFilter(null);
+            return true;
+        }
+
+        internal ContextMenu FilterMenu()
+        {
+            var menu = new ContextMenu();
+            var filters = AlbumFilter.For(_shell.Library.Catalog.Albums);
+            menu.Items.Add(Menus.Choice("Tutti gli album", "", _filter == null, () => SetFilter(null)));
+            foreach (bool decades in new[] { true, false })
+            {
+                var group = filters.Where(f => f.IsDecade == decades).ToList();
+                if (group.Count == 0) continue;
+                menu.Items.Add(new Separator());
+                foreach (var filter in group) menu.Items.Add(Menus.Choice(filter.Name, filter.Count.ToString("N0", Text.Italian), IsSame(filter, _filter), () => SetFilter(filter)));
+            }
+            return menu;
+        }
+
+        private static bool IsSame(AlbumFilter a, AlbumFilter? b) => b != null && a.IsDecade == b.IsDecade && string.Equals(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+
+        private void SetFilter(AlbumFilter? filter)
+        {
+            _filter = filter;
+            Fill(fromTop: true);
+        }
+
         public void Refresh() { if (_seen != _shell.Library.Catalog) Fill(fromTop: false); }
 
         private void Fill(bool fromTop)
         {
             _seen = _shell.Library.Catalog;
-            IEnumerable<Album> albums = _seen.Albums; // già in ordine di titolo
+            if (_filter != null) _filter = AlbumFilter.For(_seen.Albums).Find(f => IsSame(f, _filter)); // la libreria è cambiata: se non c'è più nessun album così, si torna a vederli tutti
+            _filterText.Text = _filter?.Name ?? "Filtra";
+            _filterButton.SetResourceReference(Control.ForegroundProperty, _filter == null ? "Dim" : "Ink");
+            IEnumerable<Album> albums = _filter == null ? _seen.Albums : _seen.Albums.Where(_filter.Accepts); // già in ordine di titolo
             switch (_shell.Settings.AlbumSort)
             {
                 case "artista": albums = albums.OrderBy(a => a.IsCompilation).ThenBy(a => a.ArtistKey, StringComparer.Ordinal).ThenBy(a => a.Year); break;
                 case "anno": albums = albums.OrderByDescending(a => a.Year); break;
                 case "aggiunti": albums = albums.OrderByDescending(a => a.Added); break;
             }
-            _grid.Show(albums.ToList(), fromTop);
+            _shown = albums.ToList();
+            _grid.Show(_shown.ToList(), fromTop);
         }
     }
 

@@ -59,6 +59,7 @@ namespace Moosek.UI
             menu.Items.Add(Item("Riproduci a caso", "Shuffle", () => shell.PlayShuffled(tracks, playlist.Name), enabled: tracks.Count > 0));
             menu.Items.Add(Item("Aggiungi alla coda", "Queue", () => shell.Enqueue(tracks), enabled: tracks.Count > 0));
             menu.Items.Add(new Separator());
+            if (playlist.Rules != null) menu.Items.Add(Item("Cambia le regole", "Filter", () => shell.Stage.OpenSheet(new RulesSheet(shell, playlist))));
             menu.Items.Add(Item("Rinomina", "Edit", rename, "F2"));
             menu.Items.Add(Item(playlist.IsOwn ? "Elimina la playlist" : "Nascondi la playlist", playlist.IsOwn ? "Trash" : "Close", () => shell.RemovePlaylist(playlist)));
             return menu;
@@ -153,7 +154,7 @@ namespace Moosek.UI
             return open > 0 && output.EndsWith(")", StringComparison.Ordinal) ? (output.Substring(0, open), output.Substring(open + 2, output.Length - open - 3)) : (output, "");
         }
 
-        private static MenuItem Choice(string text, string detail, bool chosen, Action run)
+        internal static MenuItem Choice(string text, string detail, bool chosen, Action run)
         {
             var item = Item(text, chosen ? "Check" : null, run, detail: detail);
             item.IsCheckable = true; // lo si vede dal segno; così lo sa anche chi si fa leggere lo schermo
@@ -170,9 +171,12 @@ namespace Moosek.UI
             menu.Items.Add(Item("Aggiungi alla coda", "Queue", () => shell.Enqueue(tracks)));
             var lists = Item("Aggiungi a playlist", "Playlist", null);
             lists.Items.Add(Item("Nuova playlist", "Plus", () => shell.NewPlaylist(tracks)));
-            if (shell.Core.Playlists.Items.Count > 0) lists.Items.Add(new Separator());
-            foreach (var playlist in shell.Core.Playlists.Items) lists.Items.Add(Item(playlist.Name, null, () => shell.AddToPlaylist(playlist, tracks)));
+            var open = shell.Core.Playlists.Items.Where(p => !p.IsFixed).ToList();
+            if (open.Count > 0) lists.Items.Add(new Separator());
+            foreach (var playlist in open) lists.Items.Add(Item(playlist.Name, null, () => shell.AddToPlaylist(playlist, tracks)));
             menu.Items.Add(lists);
+            bool loved = tracks.All(shell.IsFavorite);
+            menu.Items.Add(Item(loved ? "Togli dai preferiti" : "Aggiungi ai preferiti", loved ? "HeartFull" : "Heart", () => shell.ToggleFavorite(tracks)));
         }
 
         private static void Data(ItemsControl menu, Shell shell, IReadOnlyList<Track> tracks)

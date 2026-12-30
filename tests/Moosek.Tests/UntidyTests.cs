@@ -367,7 +367,7 @@ namespace Moosek.Tests
         public void Artista_e_album_sconosciuti_mancano_e_si_cercano()
         {
             var track = new Track(@"C:\M\Nirvana - Lithium.mp3") { Title = "Track 5", Artist = "Artista sconosciuto", Album = "Unknown Album", Genre = "Other", TagsRead = true, DurationMs = 257000 };
-            Assert.Equal(Gap.Title | Gap.Artist | Gap.Album | Gap.Cover, Gaps.Of(track));
+            Assert.Equal(Gap.Title | Gap.Artist | Gap.Album | Gap.Cover | Gap.Year, Gaps.Of(track)); // il genere c'è, anche se non dice niente: di quello si occupa «Scritti male»
             var wanted = Wanted.From(track);
             Assert.Equal(("Lithium", "Nirvana", ""), (wanted.Title, wanted.Artist, wanted.Album));
             var edit = new Candidate { Title = "Lithium", Artist = "Nirvana", Album = "Nevermind", Genre = "Grunge", Year = 1991, Number = 5 }.Fill(track);

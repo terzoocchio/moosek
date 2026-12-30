@@ -177,6 +177,24 @@ namespace Moosek.UI
             Done(what, () => { Player.Queue.Undo(state); return Task.CompletedTask; });
         }
 
+        /// <summary>Di quanto il testo di un brano precede la musica.</summary>
+        /// <param name="track">Il brano.</param>
+        /// <param name="lead">In millisecondi; negativo se la segue.</param>
+        /// <param name="changed">Avvisa chi mostra il testo, anche dopo un ripensamento.</param>
+        public void SetLyricsLead(Track track, int lead, Action<int> changed)
+        {
+            int before = Library.Overrides.LyricsLead(track.Path);
+            bool Set(int value)
+            {
+                if (!Try(() => Library.Overrides.SetLyricsLead(track.Path, value))) return false;
+                changed(value);
+                return true;
+            }
+            if (!Set(lead)) return;
+            string by = (Math.Abs(lead) / 1000.0).ToString("0.#", Text.Italian) + " s";
+            Done(lead == 0 ? "Il testo segue i suoi tempi" : (lead > 0 ? "Testo in anticipo di " : "Testo in ritardo di ") + by, () => { Set(before); return Task.CompletedTask; });
+        }
+
         // ---- Playlist
 
         public void AddToPlaylist(Playlist playlist, IReadOnlyList<Track> tracks, bool evenIfPresent = false)
@@ -215,11 +233,51 @@ namespace Moosek.UI
             Remember("Playlist creata", () => { Core.Playlists.Delete(created!); return Task.CompletedTask; });
         }
 
+        /// <summary>Una playlist che si compila da sola. Il nome lo suggeriscono le regole.</summary>
+        public void NewPlaylist(PlaylistRules rules)
+        {
+            Playlist? created = null;
+            if (!Try(() => created = Core.Playlists.Create(rules.Describe(), Core.Matching(rules).Select(t => t.Path), rules))) return;
+            Stage.OpenPlaylist(created!, rename: true);
+            Remember("Playlist creata", () => { Core.Playlists.Delete(created!); return Task.CompletedTask; });
+        }
+
+        public void ChangeRules(Playlist playlist, PlaylistRules rules)
+        {
+            var before = playlist.Rules;
+            bool Set(PlaylistRules to) => Try(() => Core.Playlists.SetRules(playlist, to, Core.Matching(to).Select(t => t.Path).ToList()));
+            if (before != null && Set(rules)) Done("Regole cambiate: " + playlist.Name, () => { Set(before); return Task.CompletedTask; });
+        }
+
+        private Playlist? Favorites => Core.Playlists.Items.FirstOrDefault(p => p.IsOwn && p.Rules == null && string.Equals(p.Name, Settings.Favorites, StringComparison.CurrentCultureIgnoreCase));
+
+        public bool IsFavorite(Track track) => Favorites?.Paths.Contains(track.Path, StringComparer.OrdinalIgnoreCase) == true;
+
+        /// <summary>Li mette tra i preferiti; se ci sono già tutti, li toglie. La playlist nasce con il primo.</summary>
+        public void ToggleFavorite(IReadOnlyList<Track> tracks)
+        {
+            if (tracks.Count == 0) return;
+            var list = Favorites;
+            if (list == null)
+            {
+                Playlist? created = null;
+                if (!Try(() => created = Core.Playlists.Create(Settings.Favorites, tracks.Select(t => t.Path)))) return;
+                if (created!.Name != Settings.Favorites) { Settings.Favorites = created.Name; Settings.Save(); } // il nome ce l'aveva già un'altra
+                Done("Nei preferiti: " + Name(tracks), () => { Core.Playlists.Delete(created); return Task.CompletedTask; });
+                return;
+            }
+            var present = new HashSet<string>(list.Paths, StringComparer.OrdinalIgnoreCase);
+            var fresh = tracks.Where(t => !present.Contains(t.Path)).Select(t => t.Path).ToList();
+            if (fresh.Count > 0) { ChangePlaylist(list, list.Paths.Concat(fresh).ToList(), "Nei preferiti: " + Name(tracks)); return; }
+            var gone = new HashSet<string>(tracks.Select(t => t.Path), StringComparer.OrdinalIgnoreCase);
+            ChangePlaylist(list, list.Paths.Where(p => !gone.Contains(p)).ToList(), "Tolto dai preferiti: " + Name(tracks));
+        }
+
         /// <summary>Un file di playlist aperto da fuori: Moosek ne fa una copia sua e la mostra.</summary>
         public void ImportPlaylist(string file)
         {
             Playlist? created = null;
-            if (!Try(() => { var paths = PlaylistFile.Read(file, out string name, out _); created = Core.Playlists.Create(name.Length > 0 ? name : Path.GetFileNameWithoutExtension(file), paths); })) return;
+            if (!Try(() => { var paths = PlaylistFile.Read(file, out string name, out _, out _); created = Core.Playlists.Create(name.Length > 0 ? name : Path.GetFileNameWithoutExtension(file), paths); })) return;
             Stage.OpenPlaylist(created!);
             Done("Playlist aggiunta: " + created!.Name, () => { Core.Playlists.Delete(created!); return Task.CompletedTask; });
         }
@@ -228,8 +286,11 @@ namespace Moosek.UI
         {
             string before = playlist.Name;
             var renamed = playlist;
+            bool favorites = playlist == Favorites;
+            void Follow(string now) { if (favorites) { Settings.Favorites = now; Settings.Save(); } } // restano i preferiti, con il nome che piace di più
             if (!Try(() => renamed = Core.Playlists.Rename(playlist, name)) || renamed.Name == before) return playlist;
-            Remember("Playlist rinominata", () => { Core.Playlists.Rename(renamed, before); return Task.CompletedTask; });
+            Follow(renamed.Name);
+            Remember("Playlist rinominata", () => { Core.Playlists.Rename(renamed, before); Follow(renamed.Name); return Task.CompletedTask; });
             return renamed;
         }
 

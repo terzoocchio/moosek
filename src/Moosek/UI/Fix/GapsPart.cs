@@ -56,6 +56,7 @@ namespace Moosek.UI
                 if (Item.Album != null) return Proposal!.Artist;
                 var parts = new List<string> { Edit.Artist ?? Proposal!.Artist }; // l'artista serve sempre, per capire se la proposta è giusta
                 if (Edit.Album != null && Edit.Title != null) parts.Add("album " + Edit.Album);
+                if (Edit.Genre != null && (Item.Missing & Gap.Genre) != 0) parts.Add(Edit.Genre);
                 if (Edit.Year > 0) parts.Add(Edit.Year.ToString()!);
                 return string.Join(", ", parts);
             }
@@ -124,6 +125,9 @@ namespace Moosek.UI
             if ((gap & Gap.Artist) != 0) names.Add("l'artista");
             if ((gap & Gap.Album) != 0) names.Add("l'album");
             if ((gap & Gap.Cover) != 0) names.Add("la copertina");
+            bool minor = names.Count == 0; // a chi manca il titolo, dire che manca anche l'anno non serve
+            if (minor && (gap & Gap.Genre) != 0) names.Add("il genere");
+            if (minor && (gap & Gap.Year) != 0) names.Add("l'anno");
             return names.Count < 2 ? string.Concat(names) : string.Join(", ", names.Take(names.Count - 1)) + " e " + names[names.Count - 1];
         }
     }
@@ -146,7 +150,7 @@ namespace Moosek.UI
         }
 
         public override string Name => "Dati mancanti";
-        protected override IEnumerable<(string, Func<FixRow, bool>)> Ways => new[] { (Gap.Cover, "Senza copertina"), (Gap.Album, "Senza album"), (Gap.Artist, "Senza artista"), (Gap.Title, "Senza titolo") }
+        protected override IEnumerable<(string, Func<FixRow, bool>)> Ways => new[] { (Gap.Cover, "Senza copertina"), (Gap.Album, "Senza album"), (Gap.Artist, "Senza artista"), (Gap.Title, "Senza titolo"), (Gap.Genre, "Senza genere"), (Gap.Year, "Senza anno") }
             .Select(g => (g.Item2, (Func<FixRow, bool>)(r => (((GapRow)r).Item.Missing & g.Item1) != 0)));
 
         public void Refresh() => Show(Gaps.Find(Shell.Library.Tracks, Shell.Library.Catalog), item => (object?)item.Album?.Key ?? item.Track,
@@ -161,7 +165,7 @@ namespace Moosek.UI
         protected override string ApplyText(IReadOnlyList<FixRow> chosen) => "Applica " + chosen.Count.ToString("N0", Text.Italian);
 
         protected override string StatusText(IReadOnlyList<FixRow> chosen) =>
-            Shown.Count == 0 ? "Non manca nulla. Titoli, artisti, album e copertine sono tutti al loro posto."
+            Shown.Count == 0 ? "Non manca nulla. Titoli, artisti, album, copertine, generi e anni sono tutti al loro posto."
             : Shown.Any(r => r.CanChoose) ? "Le proposte sicure sono già spuntate. Si riempie solo ciò che manca, e si può annullare."
             : Shown.All(r => ((GapRow)r).State != FixState.Waiting) ? "Per questi non ho trovato nulla. Con «Scegli» puoi cercare a mano."
             : "Moosek cerca online quello che manca e ti mostra le proposte prima di scriverle.";

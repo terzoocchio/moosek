@@ -16,6 +16,8 @@ namespace Moosek
 
         public List<string> Folders { get; set; } = new List<string>();
         public List<string> HiddenPlaylists { get; set; } = new List<string>();
+        /// <summary>Il nome della playlist che raccoglie i preferiti: è una come le altre, nasce con il primo.</summary>
+        public string Favorites { get; set; } = "Preferiti";
         /// <summary>Ciò che "Da sistemare" segnalava e che all'utente va bene così.</summary>
         public List<string> LeftAlone { get; set; } = new List<string>();
         /// <summary>auto, chiaro o scuro.</summary>

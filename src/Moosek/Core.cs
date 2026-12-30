@@ -117,6 +117,21 @@ namespace Moosek
 
         public void LoadPlaylists() => _ = Playlists.LoadAsync(Library.PlaylistFiles, Settings.HiddenPlaylists.ToList(), Library.Tracks.Select(t => t.Path).ToList());
 
+        /// <summary>I brani che seguono queste regole, adesso.</summary>
+        public List<Track> Matching(PlaylistRules rules) => rules.Apply(Library.Tracks, t => Listening.Of(t.Path), DateTime.UtcNow);
+
+        /// <summary>Ricompila le playlist con regole. Come quelle automatiche: quando le si guarda, non di continuo.</summary>
+        public void FillByRules()
+        {
+            if (Library.Tracks.Count == 0) return;
+            foreach (var playlist in Playlists.Items)
+            {
+                if (playlist.Rules == null) continue;
+                playlist.Paths = Matching(playlist.Rules).Select(t => t.Path).ToList();
+                playlist.Refresh();
+            }
+        }
+
         /// <summary>Le cartelle si sostituiscono in blocco: la scansione può star leggendo l'elenco di prima.</summary>
         public void SetFolders(IEnumerable<string> folders)
         {

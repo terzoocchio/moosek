@@ -58,7 +58,7 @@ namespace Moosek.Tests
         [Fact]
         public void La_sezione_c_e_sempre_ma_il_numero_dice_solo_che_cosa_manca() => Run(async () =>
         {
-            for (int i = 1; i <= 3; i++) Tagged($@"Disco\{i}.mp3", $"0{i} - Brano {(char)('A' + i)}", "Tizio", "Disco", i);
+            for (int i = 1; i <= 3; i++) Tagged($@"Disco\{i}.mp3", $"0{i} - Brano {(char)('A' + i)}", "Tizio", "Disco", i, year: 2001, genre: "Rock");
             File.Copy(Signal.Sample("tono.mp3"), Path.Combine(Music, "Disco", "senza niente.mp3"));
             await Open(4);
             await Until(() => Crate.FixTab.IsVisible && Crate.FixCount.Text == "2", "la copertina dell'album e il brano senza dati");
@@ -72,7 +72,7 @@ namespace Moosek.Tests
         [Fact]
         public void Quando_e_tutto_a_posto_lo_dice() => Run(async () =>
         {
-            for (int i = 1; i <= 3; i++) Tagged($@"Tizio\Disco\0{i} - Brano {(char)('A' + i)}.mp3", "Brano " + (char)('A' + i), "Tizio", "Disco", i);
+            for (int i = 1; i <= 3; i++) Tagged($@"Tizio\Disco\0{i} - Brano {(char)('A' + i)}.mp3", "Brano " + (char)('A' + i), "Tizio", "Disco", i, year: 2001, genre: "Rock");
             File.WriteAllBytes(Path.Combine(Music, "Tizio", "Disco", "cover.jpg"), TagTests.Jpeg(300, 300, System.Windows.Media.Colors.Teal));
             await Open(3);
             await Until(() => Crate.FixTab.IsVisible, "la sezione c'è");

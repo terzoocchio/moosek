@@ -27,6 +27,10 @@ namespace Moosek.UI
         private static readonly DependencyProperty OffsetProperty = DependencyProperty.Register("Offset", typeof(double), typeof(LyricsView),
             new PropertyMetadata(0.0, (d, e) => ((LyricsView)d)._scroll.ScrollToVerticalOffset((double)e.NewValue)));
 
+        /// <summary>Di quanto il testo va mostrato prima della musica; negativo, dopo.</summary>
+        public TimeSpan Lead { get; set; }
+        public bool IsSynced => _lyrics?.IsSynced == true;
+
         /// <summary>L'utente ha scelto una riga: il momento in cui viene cantata.</summary>
         public event Action<TimeSpan>? Chosen;
 
@@ -67,7 +71,7 @@ namespace Moosek.UI
                 {
                     block.Cursor = Cursors.Hand;
                     var time = line.Time;
-                    block.MouseLeftButtonUp += (s, e) => { _patience.Stop(); Chosen?.Invoke(time); };
+                    block.MouseLeftButtonUp += (s, e) => { _patience.Stop(); Chosen?.Invoke(time > Lead ? time - Lead : TimeSpan.Zero); };
                 }
                 _blocks.Add(block);
                 _lines.Children.Add(block);
@@ -118,7 +122,7 @@ namespace Moosek.UI
         public TimeSpan? Follow(TimeSpan position)
         {
             if (_lyrics == null || !_lyrics.IsSynced) return null;
-            int now = _lyrics.LineAt(position);
+            int now = _lyrics.LineAt(position + Lead);
             if (now != _current)
             {
                 if (_current >= 0) _blocks[_current].SetResourceReference(TextBlock.ForegroundProperty, "Dim");
@@ -127,7 +131,7 @@ namespace Moosek.UI
                 _current = now;
                 if (!_patience.IsEnabled) Center(animate);
             }
-            return now + 1 < _lyrics.Lines.Count ? _lyrics.Lines[now + 1].Time : (TimeSpan?)null;
+            return now + 1 < _lyrics.Lines.Count ? _lyrics.Lines[now + 1].Time - Lead : (TimeSpan?)null;
         }
 
         private void Center(bool animate)

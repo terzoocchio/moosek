@@ -22,6 +22,7 @@ namespace Moosek.UI
     /// <summary>La Copertina: il brano in ascolto, i comandi, il testo e la coda. Tutto il colore di Moosek sta qui.</summary>
     internal sealed partial class SleeveView : UserControl
     {
+        public const int LyricsStep = 500;
         private readonly DispatcherTimer _clock = new DispatcherTimer(DispatcherPriority.Normal);
         private readonly LyricsView _lyrics = new LyricsView();
         private Shell _shell = null!;
@@ -66,8 +67,12 @@ namespace Moosek.UI
             RepeatToggle.Click += (s, e) => { _shell.CycleRepeat(); ShowState(); };
             Wave.Sought += seconds => Player.Seek(TimeSpan.FromSeconds(seconds));
             _lyrics.Chosen += time => { Player.Seek(time); if (!Player.IsPlaying) Player.Play(); };
+            _lyrics.Background = Brushes.Transparent; // il tasto destro vale anche tra una riga e l'altra
+            _lyrics.MouseRightButtonUp += (s, e) => { if (_lyrics.IsSynced) { Menus.Open(LyricsMenu(), _lyrics, null); e.Handled = true; } };
             ArtistLink.Click += (s, e) => { if (_shown != null) { if (Shape != SleeveShape.Tall) return; _shell.OpenArtistOf(_shown); } };
             TitleText.MouseLeftButtonUp += (s, e) => { if (_shown?.AlbumGroup != null && Shape == SleeveShape.Tall) _shell.OpenAlbumOf(_shown); };
+            FavoriteButton.Click += (s, e) => ToggleFavorite();
+            _shell.Core.Playlists.Changed += ShowFavorite;
             MiniButton.Click += (s, e) => _frame.ToggleMini();
             FullButton.Click += (s, e) => { if (Shape == SleeveShape.Compact) _frame.ToggleMini(); else _frame.ToggleFull(); };
             FindCover.Click += (s, e) => _ = SearchCover();
@@ -141,6 +146,7 @@ namespace Moosek.UI
             PlayIcon.Width = PlayIcon.Height = compact ? 16 : 22;
             PreviousButton.Height = NextButton.Height = compact ? 36 : 44;
             ShuffleToggle.Visibility = RepeatToggle.Visibility = compact && ActualWidth < 380 ? Visibility.Collapsed : Visibility.Visible;
+            FavoriteButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             MiniButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             FullIcon.Glyph = Icon.Find(wide ? "Shrink" : "Expand");
             Hint.SetText(FullButton, compact ? "Torna alla finestra intera (Ctrl+M)" : wide ? "Torna alla libreria (Esc)" : "Apri a tutta finestra (F11)");
@@ -212,6 +218,16 @@ namespace Moosek.UI
             TitleText.Text = _shown!.DisplayTitle;
             ArtistLink.Content = _shown.DisplayArtist;
             ArtistLink.IsEnabled = _shown.KnownArtist.Length > 0;
+            ShowFavorite();
+        }
+
+        public void ToggleFavorite() { if (_shown != null) _shell.ToggleFavorite(new[] { _shown }); }
+
+        private void ShowFavorite()
+        {
+            bool loved = _shown != null && _shell.IsFavorite(_shown);
+            FavoriteIcon.Glyph = Icon.Find(loved ? "HeartFull" : "Heart");
+            Hint.SetText(FavoriteButton, loved ? "Togli dai preferiti (Ctrl+D)" : "Aggiungi ai preferiti (Ctrl+D)");
         }
 
         private void OnTrackEdited(object sender, PropertyChangedEventArgs e)
@@ -400,7 +416,33 @@ namespace Moosek.UI
                 if (Settings.OnlineLyrics) _lyrics.ShowMessage("Il testo di questo brano non si trova", "Cerca di nuovo", () => _ = LoadLyrics(true));
                 else _lyrics.ShowMessage("Nel file non c'è il testo", "Cerca i testi online", () => { Settings.OnlineLyrics = true; Settings.Save(); _ = LoadLyrics(true); });
             }
-            else { _lyrics.Show(lyrics); Tick(); }
+            else
+            {
+                if (_shown != null) _lyrics.Lead = TimeSpan.FromMilliseconds(_shell.Library.Overrides.LyricsLead(_shown.Path));
+                _lyrics.Show(lyrics);
+                Tick();
+            }
+        }
+
+        /// <summary>Il testo arriva prima o dopo, rispetto alla musica. Vale per questo brano, anche le prossime volte.</summary>
+        /// <param name="milliseconds">Di quanto spostarlo ancora; nullo per rimetterlo com'era.</param>
+        public void ShiftLyrics(int? milliseconds)
+        {
+            var track = _shown;
+            if (track == null || !ShowsLyrics || !_lyrics.IsSynced) return;
+            int before = _shell.Library.Overrides.LyricsLead(track.Path), after = milliseconds == null ? 0 : Math.Max(-30000, Math.Min(30000, before + milliseconds.Value));
+            if (after == before) return;
+            _shell.SetLyricsLead(track, after, lead => { if (_shown == track) { _lyrics.Lead = TimeSpan.FromMilliseconds(lead); Tick(); } });
+        }
+
+        private ContextMenu LyricsMenu()
+        {
+            var menu = new ContextMenu();
+            bool moved = _shown != null && _shell.Library.Overrides.LyricsLead(_shown.Path) != 0;
+            menu.Items.Add(Menus.Item("Anticipa il testo", null, () => ShiftLyrics(LyricsStep), "Ctrl+Maiusc+Sinistra"));
+            menu.Items.Add(Menus.Item("Ritarda il testo", null, () => ShiftLyrics(-LyricsStep), "Ctrl+Maiusc+Destra"));
+            if (moved) menu.Items.Add(Menus.Item("Rimetti il testo com'era", "Undo", () => ShiftLyrics(null)));
+            return menu;
         }
 
         /// <summary>È cambiata un'impostazione: si riparte da capo.</summary>

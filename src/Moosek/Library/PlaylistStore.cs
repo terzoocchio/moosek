@@ -15,6 +15,10 @@ namespace Moosek.Library
         public bool IsOwn { get; set; }
         /// <summary>La compila Moosek: si ascolta, ma non si modifica.</summary>
         public bool IsAutomatic { get; set; }
+        /// <summary>Le regole con cui si compila da sola, se ne ha: allora i brani non si scelgono a mano.</summary>
+        public PlaylistRules? Rules { get; set; }
+        /// <summary>I brani non si aggiungono, non si tolgono e non si spostano.</summary>
+        public bool IsFixed => IsAutomatic || Rules != null;
         /// <summary>È l'ultima del suo gruppo: nell'elenco sotto c'è una riga.</summary>
         public bool EndsGroup { get; set; }
         /// <summary>Il file trovato di cui questa è la copia modificata.</summary>
@@ -88,9 +92,9 @@ namespace Moosek.Library
             {
                 try
                 {
-                    var paths = PlaylistFile.Read(file, out string name, out string origin);
+                    var paths = PlaylistFile.Read(file, out string name, out string origin, out string rules);
                     if (isOwn || paths.Count > 0 && (known == null || IsWorthShowing(file, paths, known)))
-                        list.Add(new Playlist { File = file, IsOwn = isOwn, Paths = paths, Name = name.Length > 0 ? name : Path.GetFileNameWithoutExtension(file), Origin = origin });
+                        list.Add(new Playlist { File = file, IsOwn = isOwn, Paths = paths, Name = name.Length > 0 ? name : Path.GetFileNameWithoutExtension(file), Origin = origin, Rules = isOwn ? PlaylistRules.Parse(rules) : null });
                 }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { } // qualunque cosa ci sia scritta in un file, le altre playlist si vedono lo stesso
             }
@@ -117,7 +121,7 @@ namespace Moosek.Library
             foreach (var fresh in read)
             {
                 if (!previous.TryGetValue(fresh.File, out var item)) { _items.Add(fresh); continue; }
-                item.Name = fresh.Name; item.Paths = fresh.Paths; item.Origin = fresh.Origin; // stesso oggetto: chi la sta guardando non perde il segno
+                item.Name = fresh.Name; item.Paths = fresh.Paths; item.Origin = fresh.Origin; item.Rules = fresh.Rules; // stesso oggetto: chi la sta guardando non perde il segno
                 item.Refresh();
                 _items.Add(item);
             }
@@ -125,10 +129,10 @@ namespace Moosek.Library
             Changed?.Invoke();
         }
 
-        public Playlist Create(string name, IEnumerable<string> paths)
+        public Playlist Create(string name, IEnumerable<string> paths, PlaylistRules? rules = null)
         {
             name = Unique(name.Trim().Length == 0 ? "Playlist" : name.Trim(), null);
-            var playlist = new Playlist { Name = name, File = FreeFile(name), IsOwn = true, Paths = paths.ToList() };
+            var playlist = new Playlist { Name = name, File = FreeFile(name), IsOwn = true, Paths = paths.ToList(), Rules = rules };
             Save(playlist);
             _items.Add(playlist);
             Sort();
@@ -151,6 +155,12 @@ namespace Moosek.Library
             target.Refresh();
             Edited();
             return target;
+        }
+
+        public void SetRules(Playlist playlist, PlaylistRules rules, List<string> paths)
+        {
+            playlist.Rules = rules;
+            Update(playlist, paths);
         }
 
         private void Edited()
@@ -229,7 +239,7 @@ namespace Moosek.Library
             var undo = new List<Action>();
             foreach (var playlist in _items.ToList())
             {
-                if (!playlist.Paths.Any(other.ContainsKey)) continue;
+                if (playlist.Rules != null || !playlist.Paths.Any(other.ContainsKey)) continue; // quelle con regole si ricompilano
                 var before = playlist.Paths;
                 var present = new HashSet<string>(before.Where(p => !other.ContainsKey(p)), StringComparer.OrdinalIgnoreCase);
                 var after = new List<string>();
@@ -247,7 +257,7 @@ namespace Moosek.Library
         }
 
         private void Save(Playlist playlist) =>
-            PlaylistFile.Write(playlist.File, playlist.Paths.Select(p => (p, _find(p))), playlist.Name, playlist.Origin);
+            PlaylistFile.Write(playlist.File, playlist.Paths.Select(p => (p, _find(p))), playlist.Name, playlist.Origin, playlist.Rules?.ToString() ?? "");
 
         private void Sort() => _items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
 

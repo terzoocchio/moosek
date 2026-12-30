@@ -118,7 +118,7 @@ namespace Moosek.Tests
 
             Click(Toast, "Annulla");
             await Until(() => TitleInFile(path) == "Vechio titolo", "titolo di prima nel file");
-            await Until(() => Library.Tracks[0].Year == 0, "anno di prima");
+            await Until(() => Library.Tracks[0].Year == 2001, "anno di prima");
         });
 
         [Fact]
@@ -130,10 +130,10 @@ namespace Moosek.Tests
             await Settle();
             Assert.Throws<Xunit.Sdk.XunitException>(() => Box(Crate, "Titolo")); // un titolo uguale per tutti non avrebbe senso
             Assert.Equal(("", "(valori diversi)"), (Box(Crate, "Artista").Text, (string)Box(Crate, "Artista").Tag));
-            Box(Crate, "Genere").Text = "Rock";
+            Box(Crate, "Genere").Text = "Pop";
             Click(Crate, "Salva");
             await Until(() => Notice == "2 brani modificati", "avviso");
-            Assert.Equal(new[] { ("Caio", "Rock"), ("Tizio", "Rock") }, Library.Tracks.Select(t => (t.Artist, t.Genre)).OrderBy(t => t.Artist));
+            Assert.Equal(new[] { ("Caio", "Pop"), ("Tizio", "Pop") }, Library.Tracks.Select(t => (t.Artist, t.Genre)).OrderBy(t => t.Artist));
         });
 
         [Fact]
@@ -174,7 +174,7 @@ namespace Moosek.Tests
             Assert.Equal(new[] { "Queen, 2 brani", "Queen, manca il titolo, l'artista, l'album e la copertina" }, rows.Select(r => r.Detail));
             Click(Crate, "Cerca online");
             await Until(() => rows.All(r => r.State == FixState.Safe), "proposte");
-            Assert.Equal(new[] { "A Night At The Opera / Queen", "Bohemian Rhapsody / Queen, album Greatest Hits, 1981" }, rows.Select(r => r.NewTitle + " / " + r.NewDetail));
+            Assert.Equal(new[] { "A Night At The Opera / Queen", "Bohemian Rhapsody / Queen, album Greatest Hits, Rock, 1981" }, rows.Select(r => r.NewTitle + " / " + r.NewDetail));
             await Until(() => TextOf(Field<Button>(Fix, "_apply")) == "Applica 2", "le proposte sicure sono già scelte");
             Click(Crate, "Applica 2");
             await Until(() => Notice == "3 brani sistemati", "scrittura");

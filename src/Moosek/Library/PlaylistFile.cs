@@ -19,20 +19,22 @@ namespace Moosek.Library
             return extension == ".m3u" || extension == ".m3u8" || extension == ".pls" || extension == ".wpl";
         }
 
-        public static List<string> Read(string path) => Read(path, out _, out _);
+        public static List<string> Read(string path) => Read(path, out _, out _, out _);
 
         /// <param name="path">Il file della playlist.</param>
         /// <param name="name">Il nome scritto dentro il file, se c'è.</param>
         /// <param name="origin">Il file di cui è la copia, se l'ha fatta Moosek.</param>
-        public static List<string> Read(string path, out string name, out string origin)
+        /// <param name="rules">Le regole con cui si compila, se ne ha.</param>
+        public static List<string> Read(string path, out string name, out string origin, out string rules)
         {
             string text = Decode(File.ReadAllBytes(path));
             name = Header(text, "#PLAYLIST:");
             origin = Header(text, OriginMark);
+            rules = Header(text, RulesMark);
             return Parse(text, path);
         }
 
-        private const string OriginMark = "#MOOSEK-DA:";
+        private const string OriginMark = "#MOOSEK-DA:", RulesMark = "#MOOSEK-REGOLE:"; // per gli altri lettori, e per la 1.1, sono commenti
 
         private static string Header(string text, string mark)
         {
@@ -96,11 +98,12 @@ namespace Moosek.Library
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is UriFormatException) { return null; }
         }
 
-        public static void Write(string path, IEnumerable<(string Path, Track? Track)> entries, string name = "", string origin = "")
+        public static void Write(string path, IEnumerable<(string Path, Track? Track)> entries, string name = "", string origin = "", string rules = "")
         {
             var text = new StringBuilder("#EXTM3U\r\n");
             if (name.Length > 0) text.Append("#PLAYLIST:").Append(name).Append("\r\n");
             if (origin.Length > 0) text.Append(OriginMark).Append(origin).Append("\r\n");
+            if (rules.Length > 0) text.Append(RulesMark).Append(rules).Append("\r\n");
             foreach (var (file, track) in entries)
             {
                 if (track != null) text.Append("#EXTINF:").Append(track.DurationMs > 0 ? (track.DurationMs + 500) / 1000 : -1).Append(',').Append(track.Label.Replace('\n', ' ')).Append("\r\n");

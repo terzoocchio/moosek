@@ -12,7 +12,7 @@ namespace Moosek.Tests
     public class GapsTests
     {
         private static Track T(string path, string title = "T", string artist = "A", string album = "", CoverSource cover = CoverSource.None, bool read = true) =>
-            new Track(@"C:\M\" + path) { Title = title, Artist = artist, Album = album, Cover = cover, TagsRead = read };
+            new Track(@"C:\M\" + path) { Title = title, Artist = artist, Album = album, Cover = cover, TagsRead = read, Genre = "Rock", Year = 1994 };
 
         private static List<GapItem> Find(params Track[] tracks)
         {
@@ -28,6 +28,27 @@ namespace Moosek.Tests
                 T("solo.mp3"), T("completo.mp3", album: "Z", cover: CoverSource.Folder));
             Assert.Equal(new[] { (Gap.Cover, 2), (Gap.Album | Gap.Cover, 1), (Gap.Title, 1) }, found.Select(g => (g.Missing, g.Tracks.Count))); // in Y basta la copertina di un brano per tutti
             Assert.Equal("X", found[0].Album!.Title);
+        }
+
+        [Fact]
+        public void Genere_e_anno_mancanti_vengono_dopo_il_resto()
+        {
+            Track a = T("a.mp3", album: "Z", cover: CoverSource.Embedded), b = T("b.mp3", album: "Z"), c = T("c.mp3", title: "", album: "Z");
+            a.Genre = "";
+            (b.Genre, b.Year) = ("", 0);
+            Assert.Equal(new[] { Gap.Title, Gap.Genre, Gap.Genre | Gap.Year }, Find(a, b, c).Select(g => g.Missing));
+        }
+
+        [Fact]
+        public void Gli_album_si_restringono_per_genere_o_per_decennio()
+        {
+            Track S(string album, string genre, int year, string file) { var t = T(album + @"\" + file, album: album); (t.Genre, t.Year) = (genre, year); return t; }
+            var tracks = new[] { S("Uno", "Post-Rock", 1994, "1.mp3"), S("Uno", "post rock", 1994, "2.mp3"), S("Uno", "Reggae", 1994, "3.mp3"), S("Due", "Rock, Pop", 2003, "1.mp3"), S("Tre", "Other", 0, "1.mp3"), S("Quattro", "Pop", 1999, "1.mp3") };
+            var albums = Catalog.Build(tracks).Albums;
+            var filters = AlbumFilter.For(albums);
+            Assert.Equal(new[] { "Anni 2000 1", "Anni 90 2" }, filters.Where(f => f.IsDecade).Select(f => f.Name + " " + f.Count));
+            Assert.Equal(new[] { "Pop 2", "Post-Rock 1", "Rock 1" }, filters.Where(f => !f.IsDecade).Select(f => f.Name + " " + f.Count));
+            Assert.Equal(new[] { "Quattro", "Uno" }, albums.Where(filters.Single(f => f.Name == "Anni 90").Accepts).Select(a => a.Title));
         }
 
         [Fact]

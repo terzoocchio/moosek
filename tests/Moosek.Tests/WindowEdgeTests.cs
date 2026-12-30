@@ -278,7 +278,7 @@ namespace Moosek.Tests
             var row = (GapRow)Fix.Shown.Single();
             Click(Crate, "Cerca online");
             await Until(() => row.State == FixState.Safe && TextOf(Field<Button>(Fix, "_apply")) == "Applica 1", "proposta già spuntata");
-            Assert.Equal(("Bohemian Rhapsody", "Queen, album Greatest Hits, 1981"), (row.NewTitle, row.NewDetail));
+            Assert.Equal(("Bohemian Rhapsody", "Queen, album Greatest Hits, Rock, 1981"), (row.NewTitle, row.NewDetail));
 
             var list = Field<ListBox>(Fix, "_list");
             list.SelectedIndex = 0;
@@ -293,7 +293,7 @@ namespace Moosek.Tests
             await Shell.Save(new[] { (row.Item.Track, new TagEdit { Title = "Il mio titolo", Year = 2020 }) });
             await Settle();
             Assert.Same(row, Fix.Shown.Single());
-            Assert.Equal(("Greatest Hits", "Queen"), (row.NewTitle, row.NewDetail)); // titolo e anno non sono più affar suo
+            Assert.Equal(("Greatest Hits", "Queen, Rock"), (row.NewTitle, row.NewDetail)); // titolo e anno non sono più affar suo
             Click(Crate, "Applica 1");
             await Until(() => Notice == "Un brano sistemato" || Notice == "1 brano sistemato", "scrittura");
             var saved = new Track(path);

@@ -5,7 +5,7 @@ using System.Linq;
 namespace Moosek.Library
 {
     [Flags]
-    internal enum Gap { None = 0, Title = 1, Artist = 2, Album = 4, Cover = 8 }
+    internal enum Gap { None = 0, Title = 1, Artist = 2, Album = 4, Cover = 8, Genre = 16, Year = 32 }
 
     /// <summary>Una cosa da sistemare: un brano a cui mancano dei dati, oppure un album intero senza copertina.</summary>
     internal sealed class GapItem
@@ -39,14 +39,18 @@ namespace Moosek.Library
                 var missing = Of(track);
                 if ((missing & ~Gap.Cover) != 0 || missing == Gap.Cover && track.AlbumGroup == null) alone.Add(new GapItem(missing, null, new[] { track }));
             }
-            alone.Sort((a, b) => string.Compare(a.Track.Path, b.Track.Path, StringComparison.OrdinalIgnoreCase)); // i vicini di cartella restano vicini
+            // Prima chi non si sa che cosa sia; genere e anno possono aspettare. I vicini di cartella restano vicini.
+            alone.Sort((a, b) => IsMinor(a) != IsMinor(b) ? IsMinor(a).CompareTo(IsMinor(b)) : string.Compare(a.Track.Path, b.Track.Path, StringComparison.OrdinalIgnoreCase));
             items.AddRange(alone);
             return items;
         }
 
+        private static bool IsMinor(GapItem item) => (item.Missing & ~(Gap.Genre | Gap.Year)) == 0;
+
         public static Gap Of(Track track) =>
             (Placeholder.IsTitle(track.Title) ? Gap.Title : 0) | (Placeholder.IsArtist(track.Artist) && Placeholder.IsArtist(track.AlbumArtist) ? Gap.Artist : 0) |
-            (Placeholder.IsAlbum(track.Album) ? Gap.Album : 0) | (track.AlbumGroup == null && track.Cover == CoverSource.None ? Gap.Cover : 0);
+            (Placeholder.IsAlbum(track.Album) ? Gap.Album : 0) | (track.AlbumGroup == null && track.Cover == CoverSource.None ? Gap.Cover : 0) |
+            (track.Genre.Length == 0 ? Gap.Genre : 0) | (track.Year == 0 ? Gap.Year : 0);
 
         /// <summary>Dei file che stanno solo nel cloud, o che non si aprono, non si sa che cosa manchi.</summary>
         private static bool IsKnown(Track track) => track.TagsRead && !track.Unreadable;

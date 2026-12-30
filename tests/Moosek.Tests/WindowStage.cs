@@ -166,7 +166,7 @@ namespace Moosek.Tests
             string path = Path.Combine(Music, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.Copy(Signal.Sample(sample), path);
-            if (title.Length + artist.Length + album.Length > 0) TagWriter.Write(path, new TagEdit { Title = title, Artist = artist, Album = album });
+            if (title.Length + artist.Length + album.Length > 0) TagWriter.Write(path, new TagEdit { Title = title, Artist = artist, Album = album, Genre = "Rock", Year = 2001 }); // completi: chi vuole un buco se lo fa
             return path;
         }
 
