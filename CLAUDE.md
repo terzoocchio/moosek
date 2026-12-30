@@ -61,7 +61,7 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 
 `src/Moosek.Mac` (.NET 10, Avalonia 11.3, C# 12) compila gli stessi file del nucleo più `Shell`, `AlbumCovers` e `Palette`, con il simbolo `MAC`. **Un file condiviso deve restare C# 8 e compilare per entrambi:** ciò che dipende dal sistema sta in `Here.cs` (percorsi, maiuscole), negli alias `SystemOutput` e `SystemDecoder`, nei file `*.Windows.cs` e `Mac/*`, e solo in ultima istanza dietro `#if MAC`. L'interfaccia (`src/Moosek.Mac/UI`) è scritta a parte: un comportamento cambiato su Windows va riportato lì a mano.
 
-Dal PC non si compila: lo fa GitHub Actions (`.github/workflows/mac.yml`) a ogni push sul ramo `mac`, per processori Apple e Intel. Resoconti e immagini delle pagine finiscono nei rami `risultati-*`, che si leggono con `git fetch`. `tests/Moosek.Mac.Tests` riusa le prove di `tests/Moosek.Tests` e usa la finestra con Avalonia.Headless; `strumenti/mac.sh` fa il DMG, lo monta e apre l'app da lì.
+Dal PC non si compila: lo fa GitHub Actions (`.github/workflows/mac.yml`) a ogni push sul ramo `mac`, per processori Apple e Intel. Resoconti e immagini delle pagine finiscono nei rami `risultati-*`, che si leggono con `git fetch`. `tests/Moosek.Mac.Tests` riusa le prove di `tests/Moosek.Tests` e usa la finestra con Avalonia.Headless; `strumenti/prove-mac.py` ne riscrive i percorsi (`C:\Musica` diventa `/C/Musica`) prima di compilarle, quindi nelle prove comuni i percorsi si scrivono alla maniera di Windows. `strumenti/mac.sh` fa il DMG, lo monta e apre l'app da lì.
 
 ## Dove ci si aggancia
 
@@ -99,4 +99,4 @@ Dal PC non si compila: lo fa GitHub Actions (`.github/workflows/mac.yml`) a ogni
 
 Il repository è pubblico: `github.com/terzoocchio/moosek`, licenza MIT. I commit usano l'indirizzo anonimo di GitHub, mai quello vero, e nei file non vanno dati di chi usa Moosek. Ogni versione consegnata ha un'etichetta (`v1.0.0`, `v1.1.0`) e il commit contiene anche gli exe di `dist`, che fanno fede: ricompilando da zero gli stessi sorgenti esce un exe equivalente ma non identico, perché WPF scrive in ordine casuale alcuni riferimenti dentro lo XAML. Un'impronta diversa non vuol dire sorgenti diversi.
 
-Per consegnarne una nuova: si alza `<Version>` in `src/Moosek/Moosek.csproj` (un Moosek installato si aggiorna solo se il numero cresce), si esegue `compila.ps1 -Prove`, si aggiornano README, progetto e immagini, poi commit ed etichetta.
+Per consegnarne una nuova: si alza `<Version>` in `src/Moosek/Moosek.csproj` (un Moosek installato si aggiorna solo se il numero cresce), si esegue `compila.ps1 -Prove`, si aggiornano README, progetto, immagini e `docs/novita.md` (le note della versione, con i nomi dei DMG), poi commit ed etichetta. Spingendo un'etichetta `v…`, GitHub rifà prove e DMG sui Mac e, se tutto riesce, pubblica la versione con DMG ed exe di `dist`. Il numero della versione per Mac è in `src/Moosek.Mac/Moosek.Mac.csproj`.
