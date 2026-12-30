@@ -53,7 +53,7 @@ namespace Moosek.Tests
             await Settle();
             Assert.Equal((true, true), (Core.Leveler.IsOn, Core.Continuation.IsOn));
             var menu = Menus.ForListening(Shell);
-            Assert.Equal(new[] { "Ferma la musica", "Uscita audio", "Equalizzatore, spento", "Volume uniforme", "Continua con brani simili" }, Names(menu));
+            Assert.Equal(new[] { "Ferma la musica", "Uscita audio", "Equalizzatore, spento", "Dissolvenza, spenta", "Volume uniforme", "Continua con brani simili" }, Names(menu));
             Assert.True(Entry(menu, "Volume uniforme").IsChecked && Entry(menu, "Continua con brani simili").IsChecked && Entry(Entry(menu, "Uscita audio"), "Quella di Windows").IsChecked);
 
             Choose("Volume uniforme");

@@ -73,6 +73,7 @@ namespace Moosek.UI
             TitleText.MouseLeftButtonUp += (s, e) => { if (_shown?.AlbumGroup != null && Shape == SleeveShape.Tall) _shell.OpenAlbumOf(_shown); };
             FavoriteButton.Click += (s, e) => ToggleFavorite();
             _shell.Core.Playlists.Changed += ShowFavorite;
+            _shell.OptionsChanged += ShowFavorite; // può cambiare quale playlist è quella dei preferiti
             MiniButton.Click += (s, e) => _frame.ToggleMini();
             FullButton.Click += (s, e) => { if (Shape == SleeveShape.Compact) _frame.ToggleMini(); else _frame.ToggleFull(); };
             FindCover.Click += (s, e) => _ = SearchCover();

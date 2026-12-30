@@ -21,6 +21,8 @@ namespace Moosek.Audio
 
         public abstract int SampleRate { get; }
         public abstract TimeSpan Duration { get; }
+        /// <summary>Falso se la durata è una stima, fatta dal peso del file: il brano può essere più lungo.</summary>
+        public abstract bool KnowsLength { get; }
 
         /// <summary>Riempie il buffer. Restituisce quanti valori ha scritto (due per ogni istante); zero a fine brano.</summary>
         public abstract int Read(float[] buffer, int offset, int count);

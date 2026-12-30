@@ -35,6 +35,7 @@ namespace Moosek
             Covers = new CoverStore(AppPaths.Covers);
             Player = new Player(engine ?? new AudioEngine(), post);
             Analysis = new TrackAnalysis(new AnalysisCache(AppPaths.Waveforms), post);
+            Player.LengthOf = path => Analysis.Find(path) is Analysis found && found.IsMeasured ? found.Duration : (TimeSpan?)null;
             Leveler = new Leveler(Player, Analysis) { IsOn = Settings.EvenVolume };
             Sleep = new SleepTimer(Player, post);
             Listening = new ListeningLog(AppPaths.Listening);

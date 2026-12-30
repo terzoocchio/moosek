@@ -30,7 +30,7 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 
 | Gruppo | A che cosa serve |
 |---|---|
-| `foto` | l'immagine di ogni pagina, in chiaro, scuro, mini e contrasto elevato, con una libreria inventata. Da guardare dopo ogni modifica all'interfaccia. Quelle in `foto\readme` hanno già il nome che serve in `docs/immagini` |
+| `foto` | l'immagine di ogni pagina, in chiaro, scuro, mini e contrasto elevato, con una libreria inventata. Da guardare dopo ogni modifica all'interfaccia. Quelle in `foto\readme` hanno già il nome che serve in `docs/immagini`; quelle in `foto\social` sono fitte il doppio |
 | `vera` | che cosa proporrebbe «Da sistemare» sulla libreria dell'utente, e che cosa cambia rispetto al giro prima. Da usare dopo ogni modifica alle regole: gli esempi inventati non bastano. Legge soltanto |
 | `misure` | quanto ci mette ad aprirsi l'exe nuovo, accanto a quello di `dist`; poi prima lettura della libreria, processore e memoria. A computer tranquillo |
 | `rete` | Deezer, iTunes e LRCLIB veri, con poche domande |
@@ -49,7 +49,7 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 
 **Dalla cartella alla pagina.** `LibraryService` scandisce e sorveglia le cartelle in sottofondo, costruisce un `Catalog` nuovo (album e artisti) e solo alla fine lo scambia nel thread dell'interfaccia, con `Changed`. La pagina in vista risponde con `Refresh`.
 
-**Dal clic al suono.** `PlayQueue` decide che cosa viene dopo. `Player` mostra subito ciò che si è chiesto e lo passa ad `AudioEngine`, che risponde con avvisi numerati: quelli di un'apertura superata si scartano. `AudioDecoder.Open` sceglie tra i codec di Windows e FFmpeg, un processo a parte. `TrackAnalysis` legge in anticipo i brani che stanno per servire, `Leveler` ne ricava il volume.
+**Dal clic al suono.** `PlayQueue` decide che cosa viene dopo. `Player` mostra subito ciò che si è chiesto e lo passa ad `AudioEngine`, che risponde con avvisi numerati: quelli di un'apertura superata si scartano. `AudioDecoder.Open` sceglie tra i codec di Windows e FFmpeg, un processo a parte. `TrackAnalysis` legge in anticipo i brani che stanno per servire, `Leveler` ne ricava il volume. Nel motore, prima dell'uscita: livello del brano, dissolvenza, `Equalizer`, `Limiter`. Durante una dissolvenza il brano vecchio può non essere più tra i segmenti ma ha ancora il file in mano: per arrivare a tutti si usa `Open()`.
 
 **Scrivere nei file.** Etichette (`TagService`), doppioni e nomi (`FileKeeper`) passano dallo stesso turno, `TagService.InTurn`: un lavoro alla volta. Intanto la scansione aspetta (`LibraryService.Hold`) e il motore lascia il file (`AudioEngine.WhileReleased`). Ogni lavoro restituisce un `EditOutcome` con ciò che non è riuscito e come annullarlo.
 
@@ -59,7 +59,8 @@ Serve FFmpeg nel `PATH`. Le prove del gruppo `finestra` pilotano la finestra ver
 
 | Per aggiungere | Si tocca |
 |---|---|
-| un'opzione | una proprietà in `Settings` (si salva da sola), un metodo in `Shell` che avvisa con `OptionsChanged`, l'interruttore in `SettingsSheet`; se riguarda l'ascolto anche `Menus.ForListening` |
+| un'opzione | una proprietà in `Settings` (testo, sì/no, numero o elenco di testi: si salva da sola), un metodo in `Shell` che avvisa con `OptionsChanged`, l'interruttore in `SettingsSheet`; se riguarda l'ascolto anche `Menus.ForListening` |
+| una regola delle playlist | un campo in `PlaylistRules` (`Apply`, `Describe`, `ToString`, `Parse`), la scelta in `RulesSheet` |
 | un'azione sui brani | un metodo in `Shell` che finisce con `Done(testo, annulla)`, la voce in `Menus` |
 | una scorciatoia | `MainWindow.Keys.cs`, l'elenco `Shortcuts` in `SettingsSheet`, la tabella del README |
 | una pagina | una classe `IPage`, e in `CrateView` la scheda, `Create` e `Select` |

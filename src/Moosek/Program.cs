@@ -49,7 +49,7 @@ namespace Moosek
             if (install && problem == null) return 0;
 
             HeadStart.Graphics();
-            return Run(files, updated ? "Moosek è aggiornato alla versione " + Installation.ThisVersion.ToString(3).TrimEnd('0').TrimEnd('.') + ". Playlist e impostazioni sono rimaste come le avevi." : installed ? "Moosek è installato. Lo trovi nel menu Start e in «Apri con»." : null, problem);
+            return Run(files, updated ? "Moosek è aggiornato alla versione " + Installation.ThisVersion.ToString(Installation.ThisVersion.Build > 0 ? 3 : 2) + ". Playlist e impostazioni sono rimaste come le avevi." : installed ? "Moosek è installato. Lo trovi nel menu Start e in «Apri con»." : null, problem);
         }
 
         /// <summary>Dal prompt dei comandi arrivano anche percorsi relativi, e il Moosek già aperto parte da un'altra cartella.</summary>

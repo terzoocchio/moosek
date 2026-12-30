@@ -379,10 +379,11 @@ namespace Moosek.Tests
         private readonly Player _player;
         private readonly List<string> _started = new List<string>();
         private readonly List<string> _errors = new List<string>();
+        private int _speed = 20;
 
         public PlayerTests()
         {
-            _player = new Player(new AudioEngine(rate => new FakeOutput(rate, _heard)), _ui.Post);
+            _player = new Player(new AudioEngine(rate => new FakeOutput(rate, _heard) { Speed = _speed }), _ui.Post);
             _player.TrackChanged += () => _started.Add(_player.Current?.Title ?? "-");
             _player.Failed += (track, error) => _errors.Add(track?.Title ?? "-");
         }
@@ -413,6 +414,23 @@ namespace Moosek.Tests
             _ui.Until(() => _started.Count == 3 && !_player.IsPlaying, "fine");
             Assert.Equal(new[] { "A", "B", "C" }, _started);
             lock (_heard) Assert.InRange(_heard.Count, 3 * 88200 - 44100, 3 * 88200 - 1); // due secondi ciascuno: si sono sovrapposti solo B e C
+        }
+
+        [Theory, InlineData("XYY"), InlineData("XYX")]
+        public void Anche_dopo_il_primo_passaggio_la_dissolvenza_guarda_l_album_giusto(string albums)
+        {
+            _speed = 2; // fermarsi su B prima che finisca, anche a computer occupato
+            var tracks = albums.Select((album, i) => { var t = T("variabile.flac", "ABC"[i].ToString()); t.Album = album.ToString(); t.Artist = "Tizio"; t.Number = i + 1; return t; }).ToArray();
+            Catalog.Build(tracks).Attach(tracks);
+            _player.Crossfade = TimeSpan.FromSeconds(1);
+            _player.Play(tracks, 0, "Prova");
+            _ui.Until(() => _player.IsPlaying, "avvio");
+            _player.Seek(_player.Duration - TimeSpan.FromSeconds(3));
+            _ui.Until(() => _started.Count == 2, "B");
+            _player.Pause();
+            _ui.Until(() => _player.Engine.IsSettled, "fermo");
+            var next = (AudioSource)typeof(AudioEngine).GetField("_next", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_player.Engine)!;
+            Assert.Equal(("C", albums == "XYY" ? 0.0 : 1.0), (((QueueItem)next.Token).Track.Title, next.Overlap.TotalSeconds));
         }
 
         [Fact]

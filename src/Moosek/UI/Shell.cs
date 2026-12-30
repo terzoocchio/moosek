@@ -271,7 +271,7 @@ namespace Moosek.UI
             {
                 Playlist? created = null;
                 if (!Try(() => created = Core.Playlists.Create(Settings.Favorites, tracks.Select(t => t.Path)))) return;
-                if (created!.Name != Settings.Favorites) { Settings.Favorites = created.Name; Settings.Save(); } // il nome ce l'aveva già un'altra
+                if (created!.Name != Settings.Favorites) { Settings.Favorites = created.Name; Settings.Save(); OptionsChanged?.Invoke(); } // il nome ce l'aveva già un'altra
                 Done("Nei preferiti: " + Name(tracks), () => { Core.Playlists.Delete(created); return Task.CompletedTask; });
                 return;
             }
@@ -296,7 +296,7 @@ namespace Moosek.UI
             string before = playlist.Name;
             var renamed = playlist;
             bool favorites = playlist == Favorites;
-            void Follow(string now) { if (favorites) { Settings.Favorites = now; Settings.Save(); } } // restano i preferiti, con il nome che piace di più
+            void Follow(string now) { if (favorites) { Settings.Favorites = now; Settings.Save(); OptionsChanged?.Invoke(); } } // restano i preferiti, con il nome che piace di più
             if (!Try(() => renamed = Core.Playlists.Rename(playlist, name)) || renamed.Name == before) return playlist;
             Follow(renamed.Name);
             Remember("Playlist rinominata", () => { Core.Playlists.Rename(renamed, before); Follow(renamed.Name); return Task.CompletedTask; });

@@ -168,6 +168,21 @@ namespace Moosek.Tests
             for (int i = 1000; i < heard.Length; i++) Assert.True(Math.Abs(heard[i] - expected[i]) < 0.002, $"campione {i}: {heard[i]} invece di {expected[i]}");
         }
 
+        [Theory, InlineData(false), InlineData(true)]
+        public void Se_la_durata_e_solo_una_stima_la_dissolvenza_non_taglia_la_fine(bool measured)
+        {
+            _speed = 4;
+            string one = Signal.Sample("stima.mp3");
+            int whole = Signal.DecodeLeft(one).Length, next = Signal.DecodeLeft(Signal.Sample("tono.flac")).Length;
+            using (var decoder = AudioDecoder.Open(one)) Assert.True(!decoder.KnowsLength && decoder.Duration.TotalSeconds < whole / 44100.0 - 1, "questo file deve sembrare più corto di quel che è: " + decoder.Duration);
+            _engine.Open(new AudioSource(one, "A", length: () => measured ? TimeSpan.FromSeconds(whole / 44100.0) : (TimeSpan?)null), TimeSpan.Zero, false);
+            _engine.SetNext(new AudioSource(Signal.Sample("tono.flac"), "B", null, TimeSpan.FromSeconds(1)));
+            Until(() => _engine.IsSettled);
+            _engine.Play();
+            Wait(AudioEventKind.Finished);
+            Assert.InRange(Heard().Length, whole + next - (measured ? 44100 : 0) - 50, whole + next - (measured ? 44100 : 0) + 50); // una durata si arrotonda al millesimo
+        }
+
         [Fact]
         public void Un_salto_o_una_scelta_durante_la_dissolvenza_non_lasciano_residui()
         {

@@ -41,6 +41,8 @@ namespace Moosek.Playback
         public AudioEngine Engine => _engine;
         /// <summary>Da un posto in coda, la funzione che ne dice il livello. La mette <see cref="Leveler"/>.</summary>
         public Func<QueueItem, Func<float>>? LevelOf { get; set; }
+        /// <summary>Quanto dura davvero il file, se lo si è già letto tutto. Si può chiamare da qualunque thread.</summary>
+        public Func<string, TimeSpan?>? LengthOf { get; set; }
         /// <summary>Allunga una coda che sta per finire. La mette <see cref="Continuation"/>.</summary>
         public Action? Prolong { get; set; }
         public Track? Current { get; private set; }
@@ -228,8 +230,8 @@ namespace Moosek.Playback
             _announced = null;
             IsPlaying = play;
             _opening = _engine.Open(Source(item), start, play);
+            Show(); // prima: ciò che si annuncia dipende dal brano corrente
             Announce();
-            Show();
         }
 
         private void Show()
@@ -263,7 +265,7 @@ namespace Moosek.Playback
             _engine.SetNext(next == null ? null : Source(next, OverlapWith(next.Track)));
         }
 
-        private AudioSource Source(QueueItem item, TimeSpan overlap = default) => new AudioSource(item.Track.Path, item, LevelOf?.Invoke(item), overlap);
+        private AudioSource Source(QueueItem item, TimeSpan overlap = default) => new AudioSource(item.Track.Path, item, LevelOf?.Invoke(item), overlap, () => LengthOf?.Invoke(item.Track.Path));
 
         private void OnEngine(AudioEvent e)
         {
@@ -296,8 +298,8 @@ namespace Moosek.Playback
             Queue.Advance(byUser: false);
             _advancing = false;
             if (!expected) { Open(TimeSpan.Zero, IsPlaying); return; } // la coda è cambiata quando quello era già in uscita
+            Show(); // prima: ciò che si annuncia dipende dal brano corrente
             Announce();
-            Show();
         }
 
         private void OnFinished()

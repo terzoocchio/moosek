@@ -192,6 +192,7 @@ namespace Moosek.Audio
 
         public override int SampleRate { get; }
         public override TimeSpan Duration { get; }
+        public override bool KnowsLength { get; }
 
         public FfmpegDecoder(string path)
         {
@@ -200,6 +201,7 @@ namespace Moosek.Audio
             var probe = Ffmpeg.Probe(path);
             SampleRate = OutputRate(probe.SampleRate);
             Duration = probe.Duration;
+            KnowsLength = !AudioFormats.IsBareStream(path);
             _decodeToSeek = SeeksInexactly(probe);
             // Un brano mono va su entrambi i canali a volume pieno; la riduzione standard lo abbasserebbe di 3 dB.
             _mix = probe.SourceChannels == 1 ? "-af pan=stereo|c0=c0|c1=c0" : "-ac 2";

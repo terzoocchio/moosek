@@ -50,6 +50,11 @@ namespace Moosek.Tests
             Assert.StartsWith("Aggiungi", System.Windows.Automation.AutomationProperties.GetName(heart));
 
             Shell.RenamePlaylist(Core.Playlists.Items.Single(), "Del cuore"); // con un altro nome sono sempre loro
+            Assert.StartsWith("Aggiungi", System.Windows.Automation.AutomationProperties.GetName(heart)); // Alba non c'è
+            Shell.Play(new[] { Find("Brina") }, 0, "Prova");
+            Shell.RenamePlaylist(Core.Playlists.Items.Single(), "Preferiti miei");
+            Assert.StartsWith("Togli", System.Windows.Automation.AutomationProperties.GetName(heart));
+            Shell.RenamePlaylist(Core.Playlists.Items.Single(), "Del cuore");
             Shell.ToggleFavorite(new[] { Find("Alba") });
             Assert.Equal("Del cuore", Assert.Single(Core.Playlists.Items).Name);
             Close();

@@ -1,6 +1,6 @@
 # Moosek, progetto
 
-27 dicembre 2026. Aggiornato il 28 dicembre con le otto funzioni della versione 1.1.
+27 dicembre 2026. Aggiornato il 28 dicembre con le otto funzioni della versione 1.1 e il 30 con quelle della 1.2.
 
 ## Che cos'è
 
@@ -22,7 +22,16 @@ Con la versione 1.1, richieste il 28 dicembre:
 11. compila da solo tre playlist: aggiunti di recente, più ascoltati, mai ascoltati
 12. trova i dati scritti male, i doppioni e i file con il nome sbagliato, e li sistema
 
-**Fuori dal progetto, di proposito:** streaming, equalizzatore, visualizzatori, voti, classifiche e statistiche di ascolto, podcast, conversione, sincronizzazione con il telefono, eliminazione definitiva dei file, analisi continua della libreria.
+Con la versione 1.2, richieste il 30 dicembre:
+
+13. equalizza il suono in dieci bande
+14. sfuma un brano nel successivo, se lo si vuole
+15. raccoglie i preferiti e compila playlist con le regole di chi ascolta
+16. restringe gli album per genere o decennio
+17. anticipa o ritarda il testo sincronizzato
+18. trova anche generi e anni mancanti, e copertine di un altro disco
+
+**Fuori dal progetto, di proposito:** streaming, visualizzatori, voti, classifiche e statistiche di ascolto, podcast, conversione, sincronizzazione con il telefono, eliminazione definitiva dei file, analisi continua della libreria.
 
 ## Vincoli misurabili
 
@@ -119,13 +128,13 @@ Un disco senza copertina prende uno di cinque colori da segnale stradale, sempre
 **Le viste dello Scaffale**
 
 - **Brani:** elenco ordinabile per colonna.
-- **Album:** griglia di copertine, poi pagina dell'album.
+- **Album:** griglia di copertine, poi pagina dell'album. «Filtra» la restringe a un decennio o a un genere; un genere conta se l'ha almeno metà dei brani. Il filtro non si ricorda chiudendo: riaprendo Moosek con metà degli album si penserebbe di averli persi.
 - **Artisti** e **Playlist:** elenco a sinistra, contenuto a destra. Le tre playlist che si compilano da sole stanno in cima, separate da una linea.
-- **Da sistemare:** quattro elenchi con la stessa riga, *com'è* a sinistra e *come diventerebbe* a destra (vedi sotto). Il numero nel titolo conta solo i dati mancanti, che si conoscono sempre. Gli altri tre si calcolano aprendo la pagina.
+- **Da sistemare:** cinque elenchi con la stessa riga, *com'è* a sinistra e *come diventerebbe* a destra (vedi sotto). Il numero nel titolo conta solo i dati mancanti, che si conoscono sempre. Gli altri si calcolano aprendo la pagina; le copertine, che vanno lette dai file, solo aprendo la loro parte.
 - **Ricerca:** artisti, album e brani insieme, aggiornati a ogni tasto.
 - **Modifica:** foglio che entra da destra, senza coprire la musica in ascolto.
 
-**Le opzioni di ascolto** stanno in un pulsante solo, tra «Coda» e il volume: quando fermarsi, da dove suonare, volume uniforme, continua con brani simili. Le ultime tre si trovano anche nelle impostazioni. Con il timer acceso il pulsante diventa una luna con i minuti che mancano.
+**Le opzioni di ascolto** stanno in un pulsante solo, tra «Coda» e il volume: quando fermarsi, da dove suonare, equalizzatore, dissolvenza, volume uniforme, continua con brani simili. Tranne la prima si trovano anche nelle impostazioni. Con il timer acceso il pulsante diventa una luna con i minuti che mancano.
 
 Posizione e misura della finestra si ricordano in pixel veri, così valgono anche con schermi di densità diversa. Una finestra rimasta fuori dagli schermi collegati torna in vista.
 
@@ -184,6 +193,10 @@ Le playlist di Moosek sono file `.m3u8`. Quelle trovate nelle cartelle di musica
 
 Tre playlist si compilano da sole: «Aggiunti di recente» (gli ultimi 200 file per data di creazione), «Più ascoltati» (i primi 100) e «Mai ascoltati». Si ricalcolano quando si apre la pagina e non mentre la si guarda. Non si modificano; se ne può fare una copia. Un ascolto vale dopo metà brano, o quattro minuti se è lungo, di musica sentita davvero: saltare alla fine non conta, e nemmeno il tempo in cui il computer dorme. Il conteggio è un file di testo che resta sul PC.
 
+**Preferiti.** Il cuore accanto al titolo, o `Ctrl+D`, mette il brano in una playlist come tutte le altre, che nasce con il primo preferito. Le impostazioni ne ricordano il nome, quindi si può rinominare. Così spostamenti, doppioni e altri lettori la trattano già nel modo giusto.
+
+**Playlist con regole.** Genere, anni, ascolti, data di aggiunta, ordine e quantità. È un file `.m3u8` normale con una riga in più, `#MOOSEK-REGOLE:`, che per gli altri lettori e per la 1.1 è un commento: vedono i brani dell'ultima volta. Si ricompila aprendo la pagina. I brani non si aggiungono né si tolgono a mano. «A caso» cambia ordine ogni giorno e non a ogni sguardo.
+
 La sessione salva il brano, il punto, la coda messa a mano e fino a mille brani intorno a quello in ascolto, compresi i file aperti da fuori della libreria.
 
 ### Scrittura dei tag
@@ -207,6 +220,12 @@ Un solo thread possiede decodificatore e uscita. Riempie un buffer da circa 1 se
 
 **Volume uniforme.** Ogni brano si porta a −16 LUFS, misurati secondo ITU-R BS.1770 nella stessa lettura che disegna la forma d'onda. È il livello di Apple Music. Un brano piano si alza al massimo di 12 dB e solo finché il suo picco resta 1 dB sotto il limite, così non distorce mai: su 75 brani veri solo il 5% resta per questo più di 1 dB sotto gli altri. Un album ascoltato in ordine conta come un brano solo, così i suoi piani e i suoi forti restano quelli voluti. Si misurano soltanto il brano in ascolto, i due successivi e il resto dell'album, uno alla volta e con poca precedenza: la libreria intera non si passa mai. Costa circa mezzo secondo di processore per minuto di musica, una volta sola per brano; quasi tutto serve a decodificarlo, e per la forma d'onda lo si faceva già. Finché un brano non è misurato si applica la correzione tipica, −6 dB; quella vera arriva sfumando in un secondo e mezzo. L'effetto complessivo è una musica un po' più piano di prima a parità di cursore: si alza il volume una volta e non ci si pensa più.
 
+**Equalizzatore.** Dieci bande, una per ottava, da 31 Hz a 16 kHz, fino a 12 dB. Alzare una banda farebbe distorcere la musica già al massimo: perciò tutto scende di quanto sale il punto più alto della curva, e un limitatore trattiene i picchi che restano. Agisce sui campioni, tra il volume del brano e quello generale. Con tutte le bande a zero, o spento, i campioni non si toccano. Cambiandolo si rifà ciò che era già pronto in uscita, quindi la differenza si sente subito e il punto del brano non si sposta.
+
+*Perché non l'uso esclusivo della scheda audio:* Moosek manda già a Windows i campioni in virgola mobile alla frequenza del brano. L'uso esclusivo eviterebbe solo la conversione finale di Windows, ma toglierebbe l'audio a tutti gli altri programmi.
+
+**Dissolvenza.** Spenta di norma. Se la si sceglie (3, 6 o 10 secondi) il brano nuovo entra mentre il vecchio si spegne, a potenza costante; un limitatore trattiene la somma. Non c'è mai tra i brani di un album ascoltato in ordine, né tra file di frequenza diversa, che vogliono un'altra uscita: lì i brani si attaccano e basta. Per metà di un brano breve al massimo. Titolo e orologio passano al brano nuovo quando comincia a sentirsi.
+
 L'interfaccia mostra subito ciò che si è chiesto e il motore segue. Ogni avviso del motore porta il numero dell'apertura da cui deriva: uno arrivato in ritardo non può cambiare il brano scelto dopo. Il prossimo brano entra nel buffer prima che finisca quello in corso; se la coda cambia proprio allora, lo si toglie e si riprende da ciò che si sente.
 
 I programmi di FFmpeg hanno un tempo massimo (30 secondi per esaminare un file, 180 per misurarne la durata), così un file rovinato non blocca la lettura della libreria.
@@ -219,7 +238,7 @@ Per i formati che TagLibSharp non conosce, i metadati si leggono con FFmpeg. Se 
 
 ### Da sistemare: dati mancanti
 
-Un brano ha *dati mancanti* se non c'è titolo, artista, album o copertina. «Artista sconosciuto», «Traccia 3», «-» e simili valgono come campi vuoti. Per cercarlo si usano i tag presenti oppure il nome del file, ripulito da numeri di traccia, "(Official Video)" e simili. Il punteggio pesa titolo, artista, durata e album.
+Un brano ha *dati mancanti* se non c'è titolo, artista, album, copertina, genere o anno. Chi non ha solo genere o anno viene per ultimo. «Artista sconosciuto», «Traccia 3», «-» e simili valgono come campi vuoti. Per cercarlo si usano i tag presenti oppure il nome del file, ripulito da numeri di traccia, "(Official Video)" e simili. Il punteggio pesa titolo, artista, durata e album.
 
 - **sicura:** titolo e artista combaciano e la durata differisce di pochi secondi
 - **da controllare:** qualcosa non torna, decide l'utente
@@ -257,6 +276,12 @@ Le copie con l'audio identico, senza contare le etichette, sono già spuntate. L
 
 Se in una cartella non resterebbe altro che la copertina, va nel Cestino la cartella intera, che è più facile da ritrovare. Vale la regola qui sotto: note e immagini vanno via con i brani solo se la cartella porta il nome dell'album.
 
+### Da sistemare: copertine
+
+Un brano rimesso nel suo album può portarsi dietro la copertina di un altro disco. Per ogni album si confrontano le immagini dentro i file, ridotte a 12 × 12 punti: la stessa immagine più piccola o compressa di più resta uguale. Si propone solo se almeno tre brani, e due terzi del totale, sono d'accordo tra loro. Non si guardano le raccolte, dove ogni canzone può avere la sua, né un disco di un cofanetto che ne ha una propria per intero. Ai brani diversi si mette la migliore tra quelle degli altri.
+
+Leggere le immagini costa circa 20 millisecondi per brano: si fa solo mentre qualcuno guarda questa parte. Sulla libreria vera, in 214 album, 16 proposte: guardate una per una, tutte giuste.
+
 ### Da sistemare: nomi dei file
 
 Lo schema è `Artista\Album (anno)\NN - Titolo`, con `CD1`, `CD2` quando i dischi sono più di uno e `Artisti vari` per le raccolte. Si può scegliere di cambiare solo i nomi dei file e lasciare le cartelle.
@@ -284,6 +309,8 @@ Se i brani si dividono tra più cartelle, o se lì resta altra musica, non si sp
 ### Testi
 
 Ordine: ciò che l'utente ha scritto in Moosek, file `.lrc` accanto al brano, testo sincronizzato nei tag, cache, LRCLIB, testo semplice nei tag. Se un altro programma cambia in seguito il testo nel file, vale di nuovo il file.
+
+Un testo sincronizzato su un'altra edizione può arrivare presto o tardi. `Ctrl+Maiusc+Sinistra` e `Destra` lo spostano di mezzo secondo alla volta, e Moosek se lo ricorda per quel brano.
 
 ### Rete e riservatezza
 
@@ -323,7 +350,7 @@ Ai servizi arrivano solo titolo, artista, album e durata del brano. Nessun accou
 - `Moosek.exe`, che si apre così com'è
 - `Moosek-Setup.exe`, lo stesso file con un altro nome
 
-Moosek si installa da solo. Un exe che si chiama "setup" copia sé stesso in `%LOCALAPPDATA%\Programs\Moosek`, crea la voce nel menu Start, si presenta a Windows ("Apri con", app predefinite, App e funzionalità) e apre la copia installata. Non serve un programma di installazione a parte, né essere amministratori. Se l'installazione non riesce Moosek si apre lo stesso e dice perché. La disinstallazione toglie tutto ciò che l'installazione ha messo.
+Moosek si installa da solo. Un exe che si chiama "setup" copia sé stesso in `%LOCALAPPDATA%\Programs\Moosek`, crea la voce nel menu Start, si presenta a Windows ("Apri con", app predefinite, App e funzionalità) e apre la copia installata. Se ce n'era già una più vecchia la chiude, la sostituisce in un colpo solo e lo dice: è così che si aggiorna, senza disinstallare. Non serve un programma di installazione a parte, né essere amministratori. Se l'installazione non riesce Moosek si apre lo stesso e dice perché. La disinstallazione toglie tutto ciò che l'installazione ha messo.
 
 Le licenze dei componenti viaggiano dentro l'exe e si leggono dalle impostazioni.
 
@@ -335,5 +362,5 @@ Le licenze dei componenti viaggiano dentro l'exe e si leggono dalle impostazioni
 - **Pannello di aggancio di Windows 11** al passaggio sul pulsante "ingrandisci": non c'è. `Win+frecce` e il trascinamento ai bordi li fa Windows: dipendono dallo stile della finestra, che è quello standard (controllato sull'exe finale).
 - **Compilazione con un SDK più recente del 3.1.** Provata solo con il 3.1.426.
 - **Uscite audio vere.** Elenco e scelta sono provati su questo PC, ma nessuno ha staccato davvero delle cuffie: il ritorno all'uscita di Windows e viceversa è provato con uscite finte.
-- **Copertine nella cartella sbagliata.** Un brano rimesso nel suo album può portarsi dietro, incorporata, la copertina dell'altro disco.
+- **Equalizzatore e dissolvenza a orecchio.** Sono controllati campione per campione, ma su questo PC le prove sono mute.
 - **Ascolti fatti prima della versione 1.1.** Non ci sono: il conteggio comincia da lì.

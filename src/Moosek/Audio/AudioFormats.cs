@@ -30,6 +30,11 @@ namespace Moosek.Audio
         /// <summary>Conserva tutto il suono del disco. Un M4A può essere in un modo o nell'altro: lo dice quanto pesa.</summary>
         public static bool IsLossless(string path, double kbps) => Lossless.Contains(Path.GetExtension(path)) || kbps > 420 && path.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase);
 
+        private static readonly HashSet<string> Bare = Set(".mp3 .mp2 .mp1 .mpa .m2a .aac .adts .loas .ac3 .eac3 .ec3 .ac4 .dts .dtshd .thd .truehd .mlp .amr .awb .gsm .g722");
+
+        /// <summary>Un flusso senza contenitore: niente dice quanto dura, e lo si stima dal peso.</summary>
+        public static bool IsBareStream(string path) => Bare.Contains(Path.GetExtension(path));
+
         /// <summary>L'estensione non basta: prima di accettarlo bisogna guardare dentro.</summary>
         public static bool NeedsInspection(string path) => Uncertain.Contains(Path.GetExtension(path));
 

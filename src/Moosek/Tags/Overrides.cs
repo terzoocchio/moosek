@@ -114,6 +114,9 @@ namespace Moosek.Tags
             }
         }
 
+        /// <summary>C'è un dato o un testo dell'utente, non solo l'istante in cui mostrarlo.</summary>
+        public bool HasData(string path) { lock (_gate) return _items.TryGetValue(path, out var fields) && fields.Keys.Any(k => k != "anticipoTesto"); }
+
         /// <summary>C'è scritto qualcosa su questo file.</summary>
         public bool Has(string path) { lock (_gate) return _items.ContainsKey(path); }
 

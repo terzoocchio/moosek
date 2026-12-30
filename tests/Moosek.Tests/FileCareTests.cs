@@ -692,6 +692,7 @@ namespace Moosek.Tests
             var playlist = _playlists.Create("Mia", new[] { drop.Path, other.Path, keep.Path });
             _log.Add(drop.Path, 2, Day); _log.Add(keep.Path, 5, Day.AddDays(1));
             _library.Overrides.KeepLyrics(drop.Path, "parole mie");
+            _library.Overrides.SetLyricsLead(keep.Path, 1500); // un testo spostato non vale come un testo scritto
             _queue.Start(new[] { other, drop }, 0, "Prova");
 
             var outcome = Run(_keeper.Recycle(Pairs(exact: true)));
@@ -714,6 +715,7 @@ namespace Moosek.Tests
             Assert.Equal((2, 5), (_log.Of(drop.Path).Times, _log.Of(keep.Path).Times));
             Assert.Equal("parole mie", _library.Overrides.Lyrics(drop.Path));
             Assert.Null(_library.Overrides.Lyrics(keep.Path));
+            Assert.Equal((0, 1500), (_library.Overrides.LyricsLead(drop.Path), _library.Overrides.LyricsLead(keep.Path)));
             Assert.Same(drop, _queue.Upcoming.Single().Track);
             Scan();
             Assert.Equal(5, _library.Tracks.Count);

@@ -82,6 +82,12 @@ namespace Moosek.Tests
             Assert.Equal(("Brano E", "Tizio, Disco", "Ce l'hanno 4 brani su 5"), (row.Title, row.Detail, row.NewDetail)); // quella piccola è la stessa immagine
             Assert.True(row.IsChosen);
             Assert.Equal("Cambia copertina a 1 brano", ApplyText(Fix));
+            byte[] green = TagTests.Jpeg(100, 100, System.Windows.Media.Colors.Lime);
+            var pictured = row.Picture;
+            await Shell.Save(new[] { (Find("Brano E"), new TagEdit { Cover = green }) }); // un'altra, sbagliata anche lei: la riga la deve mostrare
+            await Until(() => Fix.Shown.Count == 1 && Fix.Shown[0].Picture != pictured, "immagine nuova");
+            await Shell.Save(new[] { (Find("Brano E"), new TagEdit { Cover = blue }) });
+            await Until(() => TagReader.ReadCover(paths[3])!.SequenceEqual(blue) && !Status(Fix).StartsWith("Guardo"), "di nuovo blu");
             Click(Fix.View, "Cambia copertina a 1 brano");
             await Until(() => TagReader.ReadCover(paths[3])!.SequenceEqual(red), "copertina cambiata");
             await Until(() => Fix.Shown.Count == 0 && Status(Fix).StartsWith("In ogni album"), "non c'è più niente");

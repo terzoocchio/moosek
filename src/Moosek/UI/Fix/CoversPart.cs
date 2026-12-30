@@ -14,7 +14,7 @@ namespace Moosek.UI
     /// <summary>Un album con qualche copertina che non c'entra: quella sbagliata, e quella degli altri.</summary>
     internal sealed class CoverRow : FixRow
     {
-        private readonly BitmapSource? _odd, _right;
+        private BitmapSource? _odd, _right;
 
         public CoverRow(OddCover item, BitmapSource? odd, BitmapSource? right) { Item = item; _odd = odd; _right = right; Suggest(true); }
 
@@ -38,7 +38,7 @@ namespace Moosek.UI
         public override string NewDetail => "Ce l'hanno " + Item.Right.Count + " brani su " + (Item.Right.Count + Item.Odd.Count);
         protected override IEnumerable<FixLine> Describe() => Item.Odd.Select(t => new FixLine(t.DisplayTitle, ""));
 
-        public void Update(OddCover item) { Item = item; Renew(); }
+        public void Update(OddCover item, BitmapSource? odd, BitmapSource? right) { Item = item; _odd = odd; _right = right; Renew(); }
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ namespace Moosek.UI
     internal sealed class CoversPart : FixPart
     {
         private readonly Dictionary<(string, long, long), OddCovers.Print?> _prints = new Dictionary<(string, long, long), OddCovers.Print?>();
-        private readonly Dictionary<string, (BitmapSource? Odd, BitmapSource? Right)> _pictures = new Dictionary<string, (BitmapSource?, BitmapSource?)>();
+        private readonly Dictionary<string, ((string, long, long) OddFile, (string, long, long) RightFile, BitmapSource? Odd, BitmapSource? Right)> _pictures = new Dictionary<string, ((string, long, long), (string, long, long), BitmapSource?, BitmapSource?)>();
         private Catalog? _done;
         private volatile bool _visible;
         private bool _looking;
@@ -91,7 +91,8 @@ namespace Moosek.UI
                         {
                             found.Add(odd);
                             string memo = CoverRow.MemoOf(odd);
-                            if (!_pictures.ContainsKey(memo)) _pictures[memo] = await Task.Run(() => (Small(odd.Odd[0]), Small(odd.Right[0])));
+                            Track wrong = odd.Odd[0], right = odd.Right[0];
+                            if (!_pictures.TryGetValue(memo, out var had) || had.OddFile != KeyOf(wrong) || had.RightFile != KeyOf(right)) _pictures[memo] = await Task.Run(() => (KeyOf(wrong), KeyOf(right), Small(wrong), Small(right)));
                         }
                         _seen++;
                         if (found.Count > shown || _seen % 20 == 0 && missing.Count > 0) { if (found.Count > shown && !IsLoaded) Present(found); shown = found.Count; ShowStatus(); }
@@ -104,7 +105,7 @@ namespace Moosek.UI
             finally { _looking = false; }
         }
 
-        private void Present(IEnumerable<OddCover> found) => Show(found, CoverRow.MemoOf, item => new CoverRow(item, _pictures[CoverRow.MemoOf(item)].Odd, _pictures[CoverRow.MemoOf(item)].Right), (row, item) => row.Update(item));
+        private void Present(IEnumerable<OddCover> found) => Show(found, CoverRow.MemoOf, item => new CoverRow(item, _pictures[CoverRow.MemoOf(item)].Odd, _pictures[CoverRow.MemoOf(item)].Right), (row, item) => row.Update(item, _pictures[CoverRow.MemoOf(item)].Odd, _pictures[CoverRow.MemoOf(item)].Right));
 
         /// <summary>Di norma i brani di un album hanno la stessa identica immagine: la si guarda una volta sola.</summary>
         private static List<((string, long, long), OddCovers.Print?)> Prints(IReadOnlyList<Track> tracks)

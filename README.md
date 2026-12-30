@@ -8,6 +8,7 @@ Un lettore per la musica che hai sul PC. È un file solo da un megabyte e mezzo,
 
 - **Legge le tue cartelle.** Parte dalla cartella Musica di Windows. Le altre si aggiungono trascinandole nella finestra. Se copi, sposti o cambi un file, se ne accorge.
 - **Suona**, senza pause tra un brano e l'altro, con coda, playlist, ordine casuale e ripetizione. Quando lo riapri riprendi da dov'eri.
+- **Equalizza il suono** in dieci bande, con nove regolazioni pronte, senza distorcere.
 - **Tiene lo stesso volume** tra un brano e l'altro, e finita la coda continua con brani simili della tua libreria.
 - **Prende il colore dal disco.** La metà sinistra è la copertina dell'album in ascolto, tinta del suo colore. `F11` la porta a tutta finestra, `Ctrl+M` la riduce a un mini-player che resta in primo piano.
 - **Mostra il testo** della canzone. Se esiste quello sincronizzato scorre con la musica, e un clic su una riga porta a quel punto.
@@ -28,22 +29,36 @@ Il pulsante con i due cursori, accanto al volume, apre le opzioni di ascolto:
 
 - **Ferma la musica** tra 15, 30, 45 o 60 minuti, a fine brano o a fine album. Allo scadere del tempo la musica sfuma. Sul pulsante compaiono i minuti che mancano.
 - **Uscita audio:** quella di Windows, oppure sempre le stesse cuffie, casse o DAC. Se scolleghi quella scelta, Moosek usa quella di Windows finché non torna.
+- **Equalizzatore** (`Ctrl+T`). Scegli una regolazione pronta o muovi le dieci bande. Alzando una banda tutto il resto scende quanto basta a non distorcere: se la musica ti sembra piano, alza il volume.
+- **Dissolvenza.** Ogni brano sfuma nel successivo in 3, 6 o 10 secondi. Di norma è spenta, e non tocca mai un album ascoltato in ordine.
 - **Volume uniforme.** Le canzoni registrate forte si abbassano, quelle piano si alzano fin dove non distorcono. Nell'insieme la musica suona un po' più piano: alza il volume una volta sola. Un album ascoltato in ordine conserva i suoi piani e i suoi forti.
 - **Continua con brani simili.** Li vedi in fondo alla coda già durante l'ultimo brano, e lì trovi anche «Ferma qui».
 
-Nella pagina Playlist tre elenchi si compilano da soli: «Aggiunti di recente», «Più ascoltati» e «Mai ascoltati». Un brano conta come ascoltato dopo la metà, o dopo quattro minuti. Il conteggio resta sul tuo PC.
+![L'equalizzatore, con il tema scuro](docs/immagini/moosek-equalizzatore.png)
+
+Il **cuore** accanto al titolo mette il brano tra i preferiti. È una playlist come le altre: puoi riordinarla e rinominarla.
+
+Se il testo arriva presto o tardi rispetto alla voce, `Ctrl+Maiusc+Sinistra` lo anticipa e `Ctrl+Maiusc+Destra` lo ritarda. Moosek se lo ricorda per quel brano.
+
+## Ritrovare la musica
+
+- **Filtra**, nella pagina Album, mostra solo un genere o un decennio.
+- **Playlist con regole:** scegli genere, anni, ascoltati o no, aggiunti da poco, e la playlist si tiene aggiornata da sola. Per esempio il rock degli anni 90 che non hai mai ascoltato.
+
+Nella pagina Playlist altri tre elenchi si compilano da soli: «Aggiunti di recente», «Più ascoltati» e «Mai ascoltati». Un brano conta come ascoltato dopo la metà, o dopo quattro minuti. Il conteggio resta sul tuo PC.
 
 ## Mettere in ordine la libreria
 
-«Da sistemare» ha quattro parti. In tutte vedi com'è adesso e come diventerebbe, scegli con le spunte e puoi annullare.
+«Da sistemare» ha cinque parti. In tutte vedi com'è adesso e come diventerebbe, scegli con le spunte e puoi annullare.
 
 ![La pagina «Da sistemare»: a sinistra i dati scritti male, a destra la correzione proposta](docs/immagini/moosek-in-ordine.png)
 
 | Parte | Che cosa trova | Che cosa fa |
 |---|---|---|
-| **Dati mancanti** | brani senza titolo, artista, album o copertina | cerca online e riempie solo i campi vuoti |
+| **Dati mancanti** | brani senza titolo, artista, album, copertina, genere o anno | cerca online e riempie solo i campi vuoti |
 | **Scritti male** | numeri nel titolo, «(2011 Remaster)», un artista scritto in due modi, brani con l'etichetta di un altro disco | corregge, confrontando i tuoi brani tra loro |
 | **Doppioni** | lo stesso album in due cartelle | sposta nel Cestino la copia che scegli |
+| **Copertine** | brani con la copertina di un altro disco | mette quella del resto dell'album |
 | **Nomi dei file** | file e cartelle con un nome diverso dai dati | li rinomina come `Artista\Album (anno)\01 - Titolo` |
 
 - Sono già spuntate solo le proposte sicure. Tra i doppioni, solo le copie con l'audio identico; tra i nomi, nessuna.
@@ -62,7 +77,7 @@ Se preferisci non installare niente, `dist\Moosek.exe` si apre e funziona così 
 - **Serve** Windows 10 dalla versione 1903, oppure Windows 11.
 - **Al primo avvio Windows può avvisarti** che il programma non è riconosciuto, perché non ha una firma digitale a pagamento. Scegli «Ulteriori informazioni», poi «Esegui comunque».
 - **Per toglierlo** vai in App e funzionalità. La musica resta dov'è; sulle playlist e sulle impostazioni decidi tu.
-- **Per aggiornarlo** apri il nuovo `Moosek-Setup.exe`, anche con Moosek in funzione.
+- **Per aggiornarlo** apri il nuovo `Moosek-Setup.exe`, anche con Moosek in funzione. Non serve disinstallare: playlist, impostazioni e ascolti restano.
 
 ## Formati
 
@@ -95,6 +110,9 @@ Se un formato non prevede etichette scrivibili, le modifiche le ricorda Moosek e
 | `Canc` | togli dalla playlist o dalla coda |
 | `Ctrl+1` `2` `3` `4` `5` | brani, album, artisti, playlist, da sistemare |
 | `Ctrl+L` | vai al brano in ascolto |
+| `Ctrl+D` | metti o togli il brano in ascolto dai preferiti |
+| `Ctrl+T` | equalizzatore |
+| `Ctrl+Maiusc+Sinistra`, `Ctrl+Maiusc+Destra` | testo in anticipo, in ritardo |
 | `Ctrl+M` | mini-player |
 | `F11` | copertina e testo a tutta finestra |
 | `Esc` | indietro |

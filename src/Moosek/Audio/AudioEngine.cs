@@ -18,7 +18,9 @@ namespace Moosek.Audio
         public Func<float>? Level { get; }
         /// <summary>Per quanto sovrapporsi alla fine del brano prima, che intanto si spegne. Zero: gli si attacca e basta.</summary>
         public TimeSpan Overlap { get; }
-        public AudioSource(string path, object token, Func<float>? level = null, TimeSpan overlap = default) { Path = path; Token = token; Level = level; Overlap = overlap; }
+        /// <summary>La durata misurata leggendo tutto il file, se si sa. Si chiede dal thread del motore.</summary>
+        public Func<TimeSpan?>? Length { get; }
+        public AudioSource(string path, object token, Func<float>? level = null, TimeSpan overlap = default, Func<TimeSpan?>? length = null) { Path = path; Token = token; Level = level; Overlap = overlap; Length = length; }
     }
 
     internal enum AudioEventKind
@@ -67,6 +69,7 @@ namespace Moosek.Audio
             public Segment(AudioSource source, AudioDecoder decoder) { Source = source; Decoder = decoder; Path = source.Path; Level = Goal = source.Level?.Invoke() ?? 1; }
             public object Token => Source.Token;
             public string Path;
+            public TimeSpan? Measured;   // per i file che dichiarano solo una stima
         }
 
         private readonly Func<int, string, IAudioOutput> _createOutput;
@@ -523,14 +526,17 @@ namespace Moosek.Audio
         private long? UntilBlend(Segment segment)
         {
             if (_next == null || _next.Overlap <= TimeSpan.Zero || segment.Decoder.Duration <= TimeSpan.Zero) return null;
+            if (!segment.Decoder.KnowsLength && (segment.Measured ??= segment.Source.Length?.Invoke()) == null) return null; // sfumando su una stima si taglierebbe la fine
             int rate = segment.Decoder.SampleRate;
             long remaining = FramesLeft(segment);
             if (remaining < rate / 2) return null; // manca un soffio: ci si attacca e basta
-            long overlap = (long)(Math.Min(_next.Overlap.TotalSeconds, segment.Decoder.Duration.TotalSeconds / 2) * rate); // un brano breve non si passa tutto a spegnersi
+            long overlap = (long)(Math.Min(_next.Overlap.TotalSeconds, LengthOf(segment).TotalSeconds / 2) * rate); // un brano breve non si passa tutto a spegnersi
             return remaining - overlap;
         }
 
-        private long FramesLeft(Segment segment) => (long)((segment.Decoder.Duration - segment.StartTime).TotalSeconds * segment.Decoder.SampleRate) - (_written - segment.StartFrame);
+        private static TimeSpan LengthOf(Segment segment) => segment.Measured ?? segment.Decoder.Duration;
+
+        private long FramesLeft(Segment segment) => (long)((LengthOf(segment) - segment.StartTime).TotalSeconds * segment.Decoder.SampleRate) - (_written - segment.StartFrame);
 
         /// <summary>Il brano dopo entra adesso, sopra la fine di questo. Se non è ancora pronto non lo si aspetta: ci si riprova al giro dopo.</summary>
         private bool StartBlend(Segment segment)

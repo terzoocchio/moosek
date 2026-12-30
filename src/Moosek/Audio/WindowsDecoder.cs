@@ -34,6 +34,7 @@ namespace Moosek.Audio
 
         public override int SampleRate { get; }
         public override TimeSpan Duration { get; }
+        public override bool KnowsLength { get; }
 
         public WindowsDecoder(string path)
         {
@@ -49,6 +50,7 @@ namespace Moosek.Audio
                 _totalFrames = gapless.Length;
                 if (_totalFrames > 0) _framesLeft = _totalFrames;
                 Duration = _totalFrames > 0 ? ToTime(_totalFrames) : ReadDuration();
+                KnowsLength = _totalFrames > 0 || !AudioFormats.IsBareStream(path);
                 _skipFrames = _lead + gapless.HeaderSkip;
                 DecodeMore(); // un file rotto si scopre subito, non a metà ascolto
             }

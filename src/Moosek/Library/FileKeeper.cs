@@ -93,6 +93,7 @@ namespace Moosek.Library
             var copies = gone.Select(t => (From: t.Path, To: good[t].Path)).ToList();
             var counts = new List<(string, (int, DateTime))>();
             var texts = new List<(string From, string To)>();
+            var leads = new List<(string Path, int Lead)>(); // con il testo di un altro arriva anche il suo anticipo
             Action playlists = () => { };
             OnUi(() =>
             {
@@ -101,7 +102,8 @@ namespace Moosek.Library
                 playlists = _playlists.FilesReplaced(copies);
                 counts = copies.SelectMany(c => new[] { (c.From, _log.Of(c.From)), (c.To, _log.Of(c.To)) }).GroupBy(c => c.Item1, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
                 _log.Move(copies);
-                texts = copies.Where(c => _library.Overrides.Has(c.From) && !_library.Overrides.Has(c.To)).GroupBy(c => c.To, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+                texts = copies.Where(c => !_library.Overrides.Has(c.To) ? _library.Overrides.Has(c.From) : _library.Overrides.HasData(c.From) && !_library.Overrides.HasData(c.To)).GroupBy(c => c.To, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+                leads = texts.Select(t => (t.To, _library.Overrides.LyricsLead(t.To))).ToList();
                 Try(() => _library.Overrides.Move(texts));
             });
             outcome.Saved = gone.Count;
@@ -125,6 +127,7 @@ namespace Moosek.Library
                     Try(playlists);
                     _log.Set(counts);
                     Try(() => _library.Overrides.Move(texts.Select(t => (t.To, t.From)).ToList()));
+                    foreach (var (path, lead) in leads.Where(l => l.Lead != 0)) Try(() => _library.Overrides.SetLyricsLead(path, lead));
                 });
                 undone.Saved = back.Count;
             });
