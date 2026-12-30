@@ -30,11 +30,18 @@ namespace Moosek.Playback
         }
 
         /// <summary>I secondi da quando il computer è acceso, senza quelli in cui ha dormito: chi lo chiude mentre suona non ascolta tutta la notte.</summary>
+#if MAC
+        internal static double TimeAwake() => clock_gettime_nsec_np(8) / 1e9; // CLOCK_UPTIME_RAW
+
+        [DllImport("libSystem.dylib")]
+        private static extern ulong clock_gettime_nsec_np(int clock);
+#else
         internal static double TimeAwake() => QueryUnbiasedInterruptTime(out ulong time) ? time / 1e7 : 0;
 
         [DllImport("kernel32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool QueryUnbiasedInterruptTime(out ulong time);
+#endif
 
         private void Update()
         {

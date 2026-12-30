@@ -91,9 +91,15 @@ namespace Moosek.Library
             {
                 if (entry.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return new Uri(entry).LocalPath;
                 if (entry.Contains("://")) return null; // radio e altri indirizzi
+#if MAC
+                entry = entry.Replace('\\', '/'); // le playlist fatte su Windows
+                if (entry.Length > 2 && entry[1] == ':') return null; // un disco di Windows, che qui non c'è
+                return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(playlistPath)!, entry));
+#else
                 if (entry.Length > 0 && (entry[0] == '\\' || entry[0] == '/') && !entry.StartsWith(@"\\", StringComparison.Ordinal))
                     entry = Path.Combine(Path.GetPathRoot(playlistPath)!, entry.TrimStart('\\', '/'));
                 return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(playlistPath)!, entry));
+#endif
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is UriFormatException) { return null; }
         }

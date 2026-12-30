@@ -48,7 +48,7 @@ namespace Moosek.Tags
                 Swap(temp, path, whileReleased, ref keep);
             }
             catch (TagWriteException) { throw; }
-            catch (UnauthorizedAccessException e) { throw new TagWriteException("Windows non permette di modificare questo file.", e); }
+            catch (UnauthorizedAccessException e) { throw new TagWriteException(Here.System + " non permette di modificare questo file.", e); }
             catch (IOException e) { throw new TagWriteException(Explain(e) + Unchanged, e); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { throw new TagWriteException("Il file è danneggiato o non è del tipo che dichiara." + Unchanged, e); }
             finally

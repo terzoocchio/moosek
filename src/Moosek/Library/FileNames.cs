@@ -82,15 +82,15 @@ namespace Moosek.Library
             string ShelfOf(string root, string name)
             {
                 string key = Letters(Text.Fold(name));
-                if (key.Length == 0) return root + "\\" + name;
+                if (key.Length == 0) return root + Here.SlashText + name;
                 if (chosen.TryGetValue((root, key), out string shelf)) return shelf;
                 if (!shelves.TryGetValue(root, out var known))
                     shelves[root] = known = together.Where(f => f.Key.Length > root.Length + 1 && FileWalker.IsInside(f.Key, root))
-                        .GroupBy(f => f.Key.Substring(root.Length + 1).Split('\\')[0], StringComparer.OrdinalIgnoreCase)
+                        .GroupBy(f => f.Key.Substring(root.Length + 1).Split(Here.Slash)[0], StringComparer.OrdinalIgnoreCase)
                         .Select(g => (Name: g.Key, Count: g.Sum(f => f.Value.Count))).OrderByDescending(s => s.Count).ToLookup(s => Letters(Text.Fold(s.Name)), s => s.Name);
                 spellings ??= catalog.Albums.GroupBy(a => ShelfName(a)).Select(g => (Name: g.Key, Count: g.Sum(a => a.Tracks.Count))).OrderByDescending(s => s.Count).ToLookup(s => Letters(Text.Fold(s.Name)), s => s.Name);
                 var written = spellings[key].ToList();
-                return chosen[(root, key)] = root + "\\" + (known[key].FirstOrDefault(s => written.Any(w => IsSameFolder(s, w))) ?? written.FirstOrDefault() ?? name);
+                return chosen[(root, key)] = root + Here.SlashText + (known[key].FirstOrDefault(s => written.Any(w => IsSameFolder(s, w))) ?? written.FirstOrDefault() ?? name);
             }
 
             foreach (var album in catalog.Albums)
@@ -117,7 +117,7 @@ namespace Moosek.Library
                             string before = number == 0 ? "" : (!move && known.Count > 1 && disc > 0 ? disc + "-" : "") + number.ToString("00") + " - ";
                             string name = Placeholder.IsTitle(track.Title) || mixed && Placeholder.IsArtist(track.Artist) ? track.FileName
                                 : mixed ? LooseName(track, NumberInName(track), titleIsEnough: true) : NameOf(track, before, album.IsCompilation ? track.Artist : "", Longest - folder.Length - 1 - extension.Length);
-                            files.Add((track, folder.Substring(folders ? root.Length : 0) + "\\" + name, name.Length == 0 ? track.Path : folder + "\\" + name + extension));
+                            files.Add((track, folder.Substring(folders ? root.Length : 0) + Here.SlashText + name, name.Length == 0 ? track.Path : folder + Here.SlashText + name + extension));
                         }
                     }
                     // Un'altra copia dello stesso album: mescolarla alla prima farebbe confusione. Se ne occupano i doppioni.
@@ -133,7 +133,7 @@ namespace Moosek.Library
                 var near = together[folder];
                 if (near.Count(t => t.Album.Length == 0) * 2 < near.Count || RootOf(folder, roots) == null || NumberOf(track) > 0) continue;
                 string name = LooseName(track, 0, titleIsEnough: false);
-                if (name.Length > 0) wanted.Add((folder, folder, track, folder + "\\" + name + Path.GetExtension(track.Path)));
+                if (name.Length > 0) wanted.Add((folder, folder, track, folder + Here.SlashText + name + Path.GetExtension(track.Path)));
             }
             plan.WithoutData = tracks.Count(t => t.TagsRead) - wanted.Count - plan.Copies - (copies?.Count ?? 0);
 
@@ -174,9 +174,9 @@ namespace Moosek.Library
             int most = years.Count == 0 ? 0 : years.Max(y => y.Count()); // a pari merito, ogni anno è buono come gli altri
             var good = years.Where(y => y.Count() == most).Select(y => WithYear(Component(album.Title, Longest), album.Title, y.Key)).DefaultIfEmpty(Component(album.Title, Longest)).ToList();
             foreach (string place in places)
-                if (place.Length > shelf.Length + 1 && FileWalker.IsInside(place, shelf) && place.Substring(shelf.Length + 1) is string name && name.IndexOf('\\') < 0 && good.Any(g => IsSameFolder(name, g)))
-                    return shelf + "\\" + name;
-            return shelf + "\\" + WithYear(Component(album.Title, 93), album.Title, album.Year);
+                if (place.Length > shelf.Length + 1 && FileWalker.IsInside(place, shelf) && place.Substring(shelf.Length + 1) is string name && name.IndexOf(Here.Slash) < 0 && good.Any(g => IsSameFolder(name, g)))
+                    return shelf + Here.SlashText + name;
+            return shelf + Here.SlashText + WithYear(Component(album.Title, 93), album.Title, album.Year);
         }
 
         private static string WithYear(string name, string title, int year) => year == 0 || title.Contains("(" + year + ")") ? name : name + " (" + year + ")";

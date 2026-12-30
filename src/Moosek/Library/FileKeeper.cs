@@ -87,7 +87,7 @@ namespace Moosek.Library
             foreach (var (_, from, to) in lyrics.Where(l => !gone.Contains(l.Key))) Try(() => Disk.Move(to, from));
             var alone = gone.Where(HasOwnLyrics).Select(LyricsBeside).ToList(); // il testo di chi se n'è andato da solo
             if (alone.Count > 0) taken.AddRange(_bin.Take(alone).Where(r => r.Inside != null));
-            foreach (var track in good.Keys.Where(t => !gone.Contains(t))) outcome.Errors.Add((track, "Windows non può metterlo nel Cestino."));
+            foreach (var track in good.Keys.Where(t => !gone.Contains(t))) outcome.Errors.Add((track, Here.System + " non può metterlo nel Cestino."));
             foreach (string folder in taken.Select(r => Path.GetDirectoryName(r.Path)).Distinct(StringComparer.OrdinalIgnoreCase)) RemoveEmpty(folder, null);
 
             var copies = gone.Select(t => (From: t.Path, To: good[t].Path)).ToList();
@@ -174,7 +174,7 @@ namespace Moosek.Library
         private List<string> Together(List<Track> tracks)
         {
             var going = new HashSet<string>(tracks.Select(t => t.Path), StringComparer.OrdinalIgnoreCase);
-            var roots = _folders().Select(r => r.TrimEnd('\\')).ToList();
+            var roots = _folders().Select(r => r.TrimEnd(Here.Slash)).ToList();
             var whole = new List<string>();
             foreach (string folder in tracks.Select(t => t.Folder).Distinct(StringComparer.OrdinalIgnoreCase))
                 foreach (string candidate in new[] { Catalog.AlbumFolder(folder), folder }.Distinct())
@@ -199,8 +199,8 @@ namespace Moosek.Library
             {
                 var info = new DirectoryInfo(folder);
                 if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return false; // ciò che contiene sta altrove
-                return info.EnumerateDirectories().All(d => (theirs || inside.Exists(t => FileWalker.IsInside(t.Path, folder + "\\" + d.Name))) && HoldsOnly(folder + "\\" + d.Name, going, inside, theirs))
-                    && info.EnumerateFiles().All(f => going.Contains(folder + "\\" + f.Name) || (theirs ? Companions.Contains(f.Extension) : Hidden.Contains(f.Name) || Belongs(f.Name, inside)));
+                return info.EnumerateDirectories().All(d => (theirs || inside.Exists(t => FileWalker.IsInside(t.Path, folder + Here.SlashText + d.Name))) && HoldsOnly(folder + Here.SlashText + d.Name, going, inside, theirs))
+                    && info.EnumerateFiles().All(f => going.Contains(folder + Here.SlashText + f.Name) || (theirs ? Companions.Contains(f.Extension) : Hidden.Contains(f.Name) || Belongs(f.Name, inside)));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException) { return false; }
         }
@@ -208,7 +208,7 @@ namespace Moosek.Library
         /// <summary>Una cartella è di quei brani se porta il nome del loro album. In una qualsiasi, "Scaricati", può esserci di tutto.</summary>
         private static bool IsTheirs(string folder, IReadOnlyCollection<Track> tracks)
         {
-            string album = Catalog.AlbumFolder(folder), name = album.Substring(album.LastIndexOf('\\') + 1);
+            string album = Catalog.AlbumFolder(folder), name = album.Substring(album.LastIndexOf(Here.Slash) + 1);
             return tracks.Count(t => FolderAlbum.IsNamedAfter(name, t)) * 2 > tracks.Count;
         }
 
@@ -326,7 +326,7 @@ namespace Moosek.Library
                 {
                     foreach (string entry in Entries().Where(follows))
                     {
-                        string target = to[0] + "\\" + Path.GetFileName(entry);
+                        string target = to[0] + Here.SlashText + Path.GetFileName(entry);
                         if (!Disk.Exists(target)) Quietly(entry, target, Directory.Exists(entry) ? Did.MovedFolder : Did.MovedFile, journal);
                     }
                 }
@@ -385,12 +385,12 @@ namespace Moosek.Library
         /// <summary>Crea la cartella, e se c'è già ma con altre maiuscole la riscrive come va scritta.</summary>
         private void MakeFolder(string folder, List<Step> journal)
         {
-            string root = _folders().Select(r => r.TrimEnd('\\')).FirstOrDefault(r => FileWalker.IsInside(folder, r)) ?? Path.GetPathRoot(folder).TrimEnd('\\');
+            string root = _folders().Select(r => r.TrimEnd(Here.Slash)).FirstOrDefault(r => FileWalker.IsInside(folder, r)) ?? Path.GetPathRoot(folder).TrimEnd(Here.Slash);
             string path = folder.Substring(0, root.Length);
-            foreach (string name in folder.Substring(root.Length).Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string name in folder.Substring(root.Length).Split(new[] { Here.Slash }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string parent = path;
-                path = parent + "\\" + name;
+                path = parent + Here.SlashText + name;
                 if (!Directory.Exists(path))
                 {
                     Directory.CreateDirectory(path);
@@ -398,7 +398,7 @@ namespace Moosek.Library
                     continue;
                 }
                 string? now = Directory.GetDirectories(parent, name).Select(Path.GetFileName).FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
-                if (now != null && now != name) Quietly(parent + "\\" + now, path, Did.MovedFolder, journal);
+                if (now != null && now != name) Quietly(parent + Here.SlashText + now, path, Did.MovedFolder, journal);
             }
         }
 
@@ -406,7 +406,7 @@ namespace Moosek.Library
         private void RemoveEmpty(string? folder, List<Step>? journal, bool upwards = true)
         {
             var roots = _folders();
-            while (folder != null && !roots.Any(r => FileWalker.IsInside(r.TrimEnd('\\'), folder)) && roots.Any(r => FileWalker.IsInside(folder, r.TrimEnd('\\'))))
+            while (folder != null && !roots.Any(r => FileWalker.IsInside(r.TrimEnd(Here.Slash), folder)) && roots.Any(r => FileWalker.IsInside(folder, r.TrimEnd(Here.Slash))))
             {
                 try
                 {
@@ -448,6 +448,28 @@ namespace Moosek.Library
     /// <summary>Spostamenti che non sovrascrivono mai, anche con percorsi lunghi.</summary>
     internal static class Disk
     {
+#if MAC
+        public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+        /// <exception cref="IOException"/>
+        public static void Move(string from, string to)
+        {
+            // Se cambiano solo le maiuscole, per il disco la destinazione esiste già: è lo stesso file.
+            int error = Mac.Files.Rename(from, to, exclusive: true);
+            if (error == Mac.Files.AlreadyThere && string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) error = Mac.Files.Rename(from, to, exclusive: false);
+            if (error == Mac.Files.OtherDisk && File.Exists(from))
+            {
+                if (Exists(to)) error = Mac.Files.AlreadyThere;
+                else { File.Move(from, to); return; }
+            }
+            if (error == 0) return;
+            throw new IOException(error == Mac.Files.AlreadyThere ? "C'è già un file con il nome che prenderebbe." : error == Mac.Files.NotFound ? "Il file non c'è più." :
+                error == Mac.Files.Denied || error == Mac.Files.NotPermitted ? "macOS non permette di spostare questo file." : new Win32Exception(error).Message);
+        }
+
+        /// <summary>Due percorsi possono portare allo stesso file.</summary>
+        public static bool IsSameFile(string a, string b) => Mac.Files.Look(a) is { } one && Mac.Files.Look(b) is { } two && one.Disk == two.Disk && one.Number == two.Number;
+#else
         public static bool Exists(string path) => GetFileAttributes(Long(path)) != -1;
 
         /// <exception cref="IOException"/>
@@ -486,6 +508,7 @@ namespace Moosek.Library
         private static extern bool MoveFileEx(string existing, string replacement, int flags);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern int GetFileAttributes(string path);
+#endif
 
         /// <summary>Da dove a dove, contando una volta sola chi si è spostato più volte.</summary>
         public static List<(string From, string To)> Net(IReadOnlyList<(string From, string To)> moves)

@@ -45,8 +45,12 @@ namespace Moosek.Tags
             string folder = Path.GetDirectoryName(path)!, name = TempPrefix + Path.GetFileName(path) + TempSuffix;
             if (name.Length > 255) name = TempPrefix + StableHash.Of(path.ToUpperInvariant()) + TempSuffix;
             string temp = Path.Combine(folder, name);
+#if MAC
+            return temp;
+#else
             if (temp.Length < 260 || temp.StartsWith(@"\\?\", StringComparison.Ordinal)) return temp;
             return temp.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + temp.Substring(2) : @"\\?\" + temp;
+#endif
         }
 
         /// <summary>Il brano di cui questo file è una copia di lavoro; nullo se è un file qualsiasi.</summary>

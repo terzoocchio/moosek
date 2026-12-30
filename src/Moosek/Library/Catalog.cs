@@ -67,7 +67,7 @@ namespace Moosek.Library
         /// <summary>"CD1" e "CD2" sono lo stesso album: conta la cartella che li contiene.</summary>
         internal static string AlbumFolder(string folder)
         {
-            int slash = folder.LastIndexOf('\\');
+            int slash = folder.LastIndexOf(Here.Slash);
             return slash > 0 && DiscFolder.IsMatch(folder.Substring(slash + 1)) ? folder.Substring(0, slash) : folder;
         }
 

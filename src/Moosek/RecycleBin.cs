@@ -25,6 +25,7 @@ namespace Moosek
         void Return(Recycled item);
     }
 
+#if !MAC
     /// <summary>Il Cestino di Windows, senza finestre né domande.</summary>
     internal sealed class RecycleBin : IRecycleBin
     {
@@ -206,4 +207,5 @@ namespace Moosek
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileEx(string existing, string replacement, int flags);
     }
+#endif
 }

@@ -27,6 +27,11 @@ namespace Moosek.Audio
     /// </summary>
     internal static class Ffmpeg
     {
+#if MAC
+        public const string Tool = "ffmpeg", ProbeTool = "ffprobe";
+#else
+        public const string Tool = "ffmpeg.exe", ProbeTool = "ffprobe.exe";
+#endif
         private static readonly object Gate = new object();
         private static string? _folder;
         private static DateTime _lastSearch;
@@ -42,7 +47,7 @@ namespace Moosek.Audio
                 {
                     if (_folder != null || (DateTime.UtcNow - _lastSearch).TotalSeconds < 5) return _folder;
                     _lastSearch = DateTime.UtcNow;
-                    return _folder = Candidates().FirstOrDefault(f => IsFile(f, "ffmpeg.exe") && IsFile(f, "ffprobe.exe"));
+                    return _folder = Candidates().FirstOrDefault(f => IsFile(f, Tool) && IsFile(f, ProbeTool));
                 }
             }
         }
@@ -50,6 +55,14 @@ namespace Moosek.Audio
         private static IEnumerable<string> Candidates()
         {
             yield return AppDomain.CurrentDomain.BaseDirectory;
+#if MAC
+            // Un'app aperta dal Finder non vede il PATH del Terminale: i posti in cui lo mettono Homebrew e MacPorts si guardano comunque.
+            foreach (string part in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':'))
+                if (part.Length > 0) yield return part;
+            yield return "/opt/homebrew/bin";
+            yield return "/usr/local/bin";
+            yield return "/opt/local/bin";
+#else
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             yield return Path.Combine(local, "Moosek", "ffmpeg");
             // Il PATH dell'utente si rilegge dal registro: quello del processo è fermo a quando Moosek è partito.
@@ -57,6 +70,7 @@ namespace Moosek.Audio
             foreach (string part in path.Split(';'))
                 if (part.Trim().Length > 0) yield return part.Trim().Trim('"');
             yield return Path.Combine(local, "Microsoft", "WinGet", "Links");
+#endif
         }
 
         private static bool IsFile(string folder, string name)
@@ -95,12 +109,16 @@ namespace Moosek.Audio
         }, null, seconds * 1000, System.Threading.Timeout.Infinite);
 
         /// <summary>Il file come argomento. Solo file locali: un finto brano non deve poter aprire indirizzi di rete.</summary>
+#if MAC
+        public static string Input(string path) => "-protocol_whitelist file,pipe -i \"file:" + System.Text.RegularExpressions.Regex.Replace(path, "(\\\\*)\"", "$1$1\\\"") + "\""; // qui le virgolette nei nomi sono ammesse
+#else
         public static string Input(string path) => "-protocol_whitelist file,pipe -i \"file:" + path + "\"";
+#endif
 
         /// <exception cref="AudioFormatException">Dentro non c'è audio leggibile.</exception>
         public static MediaProbe Probe(string path)
         {
-            using var process = Start("ffprobe.exe", "-v error -show_format -show_streams -of json " + Input(path));
+            using var process = Start(ProbeTool, "-v error -show_format -show_streams -of json " + Input(path));
             using var limit = StopAfter(process, 30);
             process.ErrorDataReceived += (s, e) => { };
             process.BeginErrorReadLine();
@@ -135,7 +153,7 @@ namespace Moosek.Audio
         private static TimeSpan Measure(string path)
         {
             const int rate = 8000;
-            using var process = Start("ffmpeg.exe", $"-v error -nostdin {Input(path)} -map 0:a:0 -ac 1 -ar {rate} -f u8 pipe:1");
+            using var process = Start(Tool, $"-v error -nostdin {Input(path)} -map 0:a:0 -ac 1 -ar {rate} -f u8 pipe:1");
             using var limit = StopAfter(process, 180);
             process.ErrorDataReceived += (s, e) => { };
             process.BeginErrorReadLine();
@@ -149,7 +167,7 @@ namespace Moosek.Audio
         /// <summary>La copertina incorporata, per i formati che TagLib non conosce.</summary>
         public static byte[]? ReadCover(string path)
         {
-            using var process = Start("ffmpeg.exe", $"-v error -nostdin {Input(path)} -an -map 0:v:0 -frames:v 1 -c copy -f image2pipe pipe:1");
+            using var process = Start(Tool, $"-v error -nostdin {Input(path)} -an -map 0:v:0 -frames:v 1 -c copy -f image2pipe pipe:1");
             using var limit = StopAfter(process, 30);
             process.ErrorDataReceived += (s, e) => { };
             process.BeginErrorReadLine();
@@ -282,7 +300,7 @@ namespace Moosek.Audio
             _released = false;
             string seek = position > TimeSpan.Zero ? "-ss " + position.TotalSeconds.ToString("0.######", CultureInfo.InvariantCulture) + " " : "";
             string input = _decodeToSeek ? Ffmpeg.Input(_path) + " " + seek : seek + Ffmpeg.Input(_path) + " ";
-            _process = Ffmpeg.Start("ffmpeg.exe",
+            _process = Ffmpeg.Start(Ffmpeg.Tool,
                 $"-v error -nostdin {input}-map 0:a:0 -vn -sn -dn {_mix} -ar {SampleRate} -f f32le pipe:1");
             _process.ErrorDataReceived += (s, e) => { if (_error.Length == 0 && !string.IsNullOrWhiteSpace(e.Data)) _error = e.Data!; };
             _process.BeginErrorReadLine(); // se nessuno legge gli errori, FFmpeg si blocca

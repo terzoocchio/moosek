@@ -6,7 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+#if !MAC
 using System.Windows;
+#endif
 using Moosek.Audio;
 using Moosek.Library;
 using Moosek.Playback;
@@ -31,7 +33,11 @@ namespace Moosek.UI
         /// <summary>Il testo del brano è stato modificato.</summary>
         void LyricsChanged();
         void SetTheme(string mode);
+#if MAC
+        Task<string?> PickFolder();
+#else
         string? PickFolder();
+#endif
     }
 
     /// <summary>Un avviso che passa da solo. Non chiede mai niente: al massimo offre un'azione.</summary>
@@ -338,12 +344,17 @@ namespace Moosek.UI
         public Task Save(IReadOnlyList<(Track Track, TagEdit Edit)> edits, Action? reopen = null) => Write(async () =>
         {
             var clock = Stopwatch.StartNew();
+#if MAC
+            void Later(Action action) => Avalonia.Threading.Dispatcher.UIThread.Post(action);
+#else
             var dispatcher = Application.Current.Dispatcher;
+            void Later(Action action) => dispatcher.BeginInvoke(action);
+#endif
             void Progress(int done)
             {
                 if (clock.ElapsedMilliseconds < 400) return;
                 clock.Restart();
-                dispatcher.BeginInvoke(new Action(() => { if (done < edits.Count) Stage.Notify(new Notice { Text = $"Salvo {done} di {edits.Count}", Stays = true }); }));
+                Later(() => { if (done < edits.Count) Stage.Notify(new Notice { Text = $"Salvo {done} di {edits.Count}", Stays = true }); });
             }
             var outcome = await Core.Tags.Apply(edits, Progress);
             if (edits.Any(e => e.Edit.Lyrics != null))
@@ -438,20 +449,32 @@ namespace Moosek.UI
 
         public void ShowInFolder(Track track)
         {
+#if MAC
+            if (File.Exists(track.Path)) { var show = new ProcessStartInfo("/usr/bin/open"); show.ArgumentList.Add("-R"); show.ArgumentList.Add(track.Path); Start(show); }
+#else
             if (File.Exists(track.Path)) Open("explorer.exe", "/select,\"" + track.Path + "\"");
+#endif
             else Stage.Notify(new Notice { Text = "Il file non c'è più: " + track.Path, IsError = true });
         }
 
         /// <summary>Apre qualcosa fuori da Moosek.</summary>
-        public void Open(string what, string arguments = "")
+        public void Open(string what, string arguments = "") => Start(new ProcessStartInfo(what, arguments) { UseShellExecute = true });
+
+        private void Start(ProcessStartInfo what)
         {
-            try { Process.Start(new ProcessStartInfo(what, arguments) { UseShellExecute = true })?.Dispose(); }
+            try { Process.Start(what)?.Dispose(); }
             catch (Exception e) when (e is Win32Exception || e is IOException) { Stage.Notify(new Notice { Text = e.Message, IsError = true }); }
         }
 
+#if MAC
+        public async void AddFolder()
+        {
+            string? folder = await Stage.PickFolder();
+#else
         public void AddFolder()
         {
             string? folder = Stage.PickFolder();
+#endif
             if (folder != null) AddFolders(new[] { folder });
         }
 
@@ -461,7 +484,7 @@ namespace Moosek.UI
             var fresh = folders.Where(f => !before.Exists(b => FileWalker.IsInside(f, b) || string.Equals(f, b, StringComparison.OrdinalIgnoreCase))).ToList();
             if (fresh.Count == 0) { Stage.Notify(new Notice { Text = "Questa cartella è già in libreria" }); return; }
             Core.SetFolders(before.Concat(fresh));
-            Done("Aggiunta alla libreria: " + string.Join(", ", fresh.Select(f => Path.GetFileName(f.TrimEnd('\\')) is string name && name.Length > 0 ? name : f)), () => { Core.SetFolders(before); return Task.CompletedTask; });
+            Done("Aggiunta alla libreria: " + string.Join(", ", fresh.Select(f => Path.GetFileName(f.TrimEnd(Here.Slash)) is string name && name.Length > 0 ? name : f)), () => { Core.SetFolders(before); return Task.CompletedTask; });
         }
 
         public void RemoveFolder(string folder)
@@ -471,6 +494,10 @@ namespace Moosek.UI
             Done("Fuori dalla libreria: " + folder, () => { Core.SetFolders(before); return Task.CompletedTask; });
         }
 
+#if MAC
+        /// <summary>Non c'è un comando che valga su tutti i Mac: si apre la pagina che spiega come averlo.</summary>
+        public void InstallFfmpeg() => Open("https://ffmpeg.org/download.html#build-mac");
+#else
         /// <summary>L'installazione avviene in una finestra visibile: l'utente vede che cosa succede e può fermarla.</summary>
         public void InstallFfmpeg() => Open("cmd.exe", "/k title Moosek installa FFmpeg & winget install --id Gyan.FFmpeg --source winget");
 
@@ -493,6 +520,7 @@ namespace Moosek.UI
 
         /// <summary>Le app predefinite le può scegliere solo l'utente. Windows 11 sa aprire direttamente la pagina di un programma.</summary>
         public void ChooseDefaultPlayer() => Open("ms-settings:defaultapps" + (Environment.OSVersion.Version.Build >= 22000 ? "?registeredAppUser=Moosek" : ""));
+#endif
 
         /// <summary>Le licenze di ciò che Moosek contiene viaggiano dentro il programma, che è un file solo.</summary>
         public void ShowLicenses()

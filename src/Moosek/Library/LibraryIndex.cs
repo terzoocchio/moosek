@@ -29,7 +29,7 @@ namespace Moosek.Library
             var record = new BinaryWriter(records);
             foreach (var t in tracks)
             {
-                int slash = t.Path.LastIndexOf('\\') + 1;
+                int slash = t.Path.LastIndexOf(Here.Slash) + 1;
                 record.Write(Id(t.Path.Substring(0, slash)));
                 record.Write(Id(t.Path.Substring(slash)));
                 record.Write(Id(t.Title)); record.Write(Id(t.Artist)); record.Write(Id(t.Album)); record.Write(Id(t.AlbumArtist)); record.Write(Id(t.Genre)); record.Write(Id(t.CoverFile));

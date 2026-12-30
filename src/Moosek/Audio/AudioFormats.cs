@@ -7,7 +7,11 @@ namespace Moosek.Audio
     /// <summary>Quali file sono musica, e chi li sa leggere.</summary>
     internal static class AudioFormats
     {
-        private static readonly HashSet<string> Windows = Set(".mp3 .m4a .m4b .m4r .aac .flac .wav .wma .mp4");
+#if MAC
+        private static readonly HashSet<string> BySystem = Set(".mp3 .mp2 .m4a .m4b .m4r .aac .adts .flac .wav .wave .aif .aiff .aifc .caf .au .snd .mp4");
+#else
+        private static readonly HashSet<string> BySystem = Set(".mp3 .m4a .m4b .m4r .aac .flac .wav .wma .mp4");
+#endif
 
         /// <summary>Estensioni usate soltanto per l'audio.</summary>
         private static readonly HashSet<string> Known = Set(
@@ -56,8 +60,8 @@ namespace Moosek.Audio
             catch (Exception e) when (e is AudioFormatException || e is IOException) { return false; }
         }
 
-        public static bool PlayedByWindows(string path) =>
-            Windows.Contains(Path.GetExtension(path)) && !(path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) && IsCompressedWave(path));
+        public static bool PlayedBySystem(string path) =>
+            BySystem.Contains(Path.GetExtension(path)) && !(path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) && IsCompressedWave(path));
 
         /// <summary>Dentro un WAV può esserci di tutto. Con quelli compressi (ADPCM, ATRAC...) Windows sbaglia durata e salti.</summary>
         private static bool IsCompressedWave(string path)

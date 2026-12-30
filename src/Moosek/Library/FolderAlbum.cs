@@ -55,7 +55,7 @@ namespace Moosek.Library
             }
 
             var artist = new HashSet<string>(Words(MostCommon(records[0], t => Text.MainArtist(t.KnownArtist))));
-            var name = Words(folder.Substring(folder.LastIndexOf('\\') + 1));
+            var name = Words(folder.Substring(folder.LastIndexOf(Here.Slash) + 1));
             var said = records.Where(r => r.Count() > 1).Select(r => (Record: r, Share: Shared(name, r.First().Album, artist))).Where(r => r.Share >= 0.5).OrderByDescending(r => r.Share).Select(r => r.Record).FirstOrDefault()
                 ?? (IsNamesake(name, records[0].First().Album, artist) ? records[0] : null);
             if (said == null && !(numbered && records[0].Count() * 4 >= tracks.Count * 3)) return null;

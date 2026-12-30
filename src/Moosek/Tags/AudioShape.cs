@@ -71,7 +71,7 @@ namespace Moosek.Tags
             {
                 a.Position = startA + at;
                 b.Position = startB + at;
-                return Fill(a, x, count) && Fill(b, y, count) && memcmp(x, y, (UIntPtr)count) == 0;
+                return Fill(a, x, count) && Fill(b, y, count) && AreEqual(x, y, count);
             }
             if (!whole && lengthA > Sample * 4) return Same(0, Sample) && Same(lengthA / 2, Sample) && Same(lengthA - Sample, Sample);
             for (long at = 0; at < lengthA; at += x.Length)
@@ -92,7 +92,13 @@ namespace Moosek.Tags
             return true;
         }
 
+#if MAC
+        private static bool AreEqual(byte[] a, byte[] b, int count) => a.AsSpan(0, count).SequenceEqual(b.AsSpan(0, count));
+#else
+        private static bool AreEqual(byte[] a, byte[] b, int count) => memcmp(a, b, (UIntPtr)count) == 0;
+
         [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)]
         private static extern int memcmp(byte[] a, byte[] b, UIntPtr count);
+#endif
     }
 }

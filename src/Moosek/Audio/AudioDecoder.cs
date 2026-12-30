@@ -1,4 +1,9 @@
 using System;
+#if MAC
+using SystemDecoder = Moosek.Audio.CoreAudioDecoder;
+#else
+using SystemDecoder = Moosek.Audio.WindowsDecoder;
+#endif
 
 namespace Moosek.Audio
 {
@@ -36,13 +41,13 @@ namespace Moosek.Audio
         public virtual void Moved(string path) { }
 
         /// <summary>
-        /// Apre qualunque formato: i più comuni con i codec di Windows, tutto il resto con FFmpeg.
-        /// FFmpeg è anche la seconda possibilità per un file comune che Windows non riesce a leggere.
+        /// Apre qualunque formato: i più comuni con i codec del sistema, tutto il resto con FFmpeg.
+        /// FFmpeg è anche la seconda possibilità per un file comune che il sistema non riesce a leggere.
         /// </summary>
         public static AudioDecoder Open(string path)
         {
-            if (!AudioFormats.PlayedByWindows(path)) return new FfmpegDecoder(path);
-            try { return new WindowsDecoder(path); }
+            if (!AudioFormats.PlayedBySystem(path)) return new FfmpegDecoder(path);
+            try { return new SystemDecoder(path); }
             catch (AudioFormatException) when (Ffmpeg.IsAvailable)
             {
                 return new FfmpegDecoder(path);

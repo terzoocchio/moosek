@@ -6,6 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+#if MAC
+using SystemOutput = Moosek.Audio.QueueOutput;
+#else
+using SystemOutput = Moosek.Audio.WasapiOutput;
+#endif
 
 namespace Moosek.Audio
 {
@@ -114,7 +119,7 @@ namespace Moosek.Audio
         /// <summary>Generato dal thread del motore.</summary>
         public event Action<AudioEvent>? Raised;
 
-        public AudioEngine() : this((rate, device) => new WasapiOutput(rate, device)) { }
+        public AudioEngine() : this((rate, device) => new SystemOutput(rate, device)) { }
         internal AudioEngine(Func<int, IAudioOutput> createOutput) : this((rate, device) => createOutput(rate)) { }
 
         /// <param name="createOutput">Dalla frequenza e dall'uscita scelta, l'uscita da usare.</param>
@@ -122,7 +127,9 @@ namespace Moosek.Audio
         {
             _createOutput = createOutput;
             _thread = new Thread(Run) { IsBackground = true, Name = "Moosek audio", Priority = ThreadPriority.AboveNormal };
+#if !MAC
             _thread.SetApartmentState(ApartmentState.MTA);
+#endif
             _thread.Start();
         }
 
@@ -660,7 +667,7 @@ namespace Moosek.Audio
             catch (AudioDeviceException) when (_device.Length > 0) { _output = _createOutput(rate, ""); } // è collegata ma non si apre: di solito un altro programma la tiene per sé
             _fade = 1;
             ApplyGain();
-            if (_output is WasapiOutput && _watcher == null)
+            if (_output is SystemOutput && _watcher == null)
                 _watcher = new AudioDeviceWatcher(id => Order(() => DefaultChanged(id)), (id, active) => Order(() => DeviceChanged(id, active)));
         }
 

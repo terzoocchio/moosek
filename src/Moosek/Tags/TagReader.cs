@@ -51,7 +51,7 @@ namespace Moosek.Tags
             if (track.DurationMs <= 0) return false;
             string extension = track.Extension;
             if (extension == "MPC" || extension == "MPP" || extension == "MP+") return false;
-            if (extension == "WAV") return AudioFormats.PlayedByWindows(track.Path);
+            if (extension == "WAV") return AudioFormats.PlayedBySystem(track.Path);
             double kbps = track.Size * 8.0 / track.DurationMs;
             return track.Size == 0 || kbps > 5 && kbps < (extension == "DSF" || extension.StartsWith("AI", StringComparison.Ordinal) ? 50000 : 10000);
         }

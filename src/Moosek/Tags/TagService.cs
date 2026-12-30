@@ -94,7 +94,7 @@ namespace Moosek.Tags
             try { AtomicFile.Write(file, image); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                outcome.Errors.Add((tracks[0], "Windows non permette di scrivere in questa cartella."));
+                outcome.Errors.Add((tracks[0], Here.System + " non permette di scrivere in questa cartella."));
                 return;
             }
             outcome.Saved = tracks.Count;

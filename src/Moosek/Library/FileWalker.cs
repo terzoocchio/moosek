@@ -48,7 +48,7 @@ namespace Moosek.Library
             foreach (string root in roots)
             {
                 string clean;
-                try { clean = System.IO.Path.GetFullPath(root.EndsWith(":", StringComparison.Ordinal) ? root + "\\" : root).TrimEnd('\\'); } // "D:" da solo sarebbe la cartella corrente di quel disco
+                try { clean = System.IO.Path.GetFullPath(root.EndsWith(":", StringComparison.Ordinal) ? root + Here.SlashText : root).TrimEnd(Here.Slash); } // "D:" da solo sarebbe la cartella corrente di quel disco
                 catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) { continue; }
                 if (kept.Exists(k => IsInside(clean, k))) continue;
                 kept.RemoveAll(k => IsInside(k, clean));
@@ -58,7 +58,7 @@ namespace Moosek.Library
         }
 
         public static bool IsInside(string path, string folder) =>
-            path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || path[folder.Length] == '\\');
+            path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || path[folder.Length] == Here.Slash);
 
         /// <summary>L'immagine che fa da copertina per i brani di questa cartella, se ce n'è una riconoscibile.</summary>
         public string? ImageFor(string folder)
@@ -71,6 +71,34 @@ namespace Moosek.Library
         private string? Pick(string folder) =>
             _images.TryGetValue(folder, out var image) && (image.Rank < Anonymous || image.Count == 1) ? image.Path : null;
 
+#if MAC
+        private void Visit(string root, CancellationToken cancel)
+        {
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                string folder = pending.Pop();
+                try
+                {
+                    foreach (var item in new DirectoryInfo(folder.Length == 0 ? "/" : folder).EnumerateFileSystemInfos())
+                    {
+                        string name = item.Name, path = folder + Here.SlashText + name;
+                        if ((item.Attributes & FileAttributes.Directory) != 0)
+                        {
+                            if (item.LinkTarget == null && !IsServiceFolder(name)) pending.Push(path); // i collegamenti possono girare in tondo
+                        }
+                        else if (item is FileInfo file)
+                        {
+                            if (IsMusic(folder, name, path)) Audio.Add(new FileEntry(path, file.Length, file.LastWriteTimeUtc.Ticks, file.CreationTimeUtc.Ticks, Mac.Files.IsCloudOnly(path)));
+                        }
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) { Unreachable.Add(folder); }
+            }
+        }
+#else
         private void Visit(string root, CancellationToken cancel)
         {
             var pending = new Stack<string>();
@@ -96,32 +124,37 @@ namespace Moosek.Library
                             bool link = (data.Attributes & 0x400) != 0 && (data.Reserved0 == 0xA0000003 || data.Reserved0 == 0xA000000C); // giunzioni: possono girare in tondo
                             if (name != "." && name != ".." && !link && (data.Attributes & 6) != 6 && !IsServiceFolder(name)) pending.Push(path);
                         }
-                        else Sort(folder, name, path, data);
+                        else if (IsMusic(folder, name, path))
+                            Audio.Add(new FileEntry(path.Length >= 260 && path[0] != '\\' ? @"\\?\" + path : path, ((long)data.SizeHigh << 32) | data.SizeLow,
+                                Ticks(data.WriteHigh, data.WriteLow), Ticks(data.CreateHigh, data.CreateLow), IsCloudOnly(data.Attributes)));
                     } while (FindNextFile(handle, out data));
                 }
                 finally { FindClose(handle); }
             }
         }
+#endif
 
         /// <summary>".git" e "$RECYCLE.BIN" non contengono musica da ascoltare; "...And Justice for All" e "$uicideboy$" sì.</summary>
         internal static bool IsServiceFolder(string name) => name[0] == '.' ? name.Length < 2 || char.IsLetter(name[1]) : name.StartsWith("$RECYCLE", StringComparison.OrdinalIgnoreCase) || name.StartsWith("$WINDOWS.", StringComparison.OrdinalIgnoreCase);
 
-        private void Sort(string folder, string name, string path, in FindData data)
+        /// <summary>Vero per un brano, che aggiunge chi chiama; playlist, immagini e copie di lavoro le mette da parte qui.</summary>
+        private bool IsMusic(string folder, string name, string path)
         {
-            if (name.StartsWith("._", StringComparison.Ordinal)) return;
-            if (name.StartsWith(TagFormat.TempPrefix, StringComparison.Ordinal)) { WorkCopies.Add(path); return; }
-            if (AudioFormats.IsAudio(name))
-                Audio.Add(new FileEntry(path.Length >= 260 && path[0] != '\\' ? @"\\?\" + path : path, ((long)data.SizeHigh << 32) | data.SizeLow,
-                    Ticks(data.WriteHigh, data.WriteLow), Ticks(data.CreateHigh, data.CreateLow), IsCloudOnly(data.Attributes)));
-            else if (PlaylistFile.IsPlaylist(name)) Playlists.Add(path);
+            if (name.StartsWith("._", StringComparison.Ordinal)) return false;
+            if (name.StartsWith(TagFormat.TempPrefix, StringComparison.Ordinal)) { WorkCopies.Add(path); return false; }
+            if (AudioFormats.IsAudio(name)) return true;
+            if (PlaylistFile.IsPlaylist(name)) Playlists.Add(path);
             else if (ImageRank(name) is int rank)
             {
                 _images.TryGetValue(folder, out var best);
                 _images[folder] = best.Path == null || rank < best.Rank ? (path, rank, best.Count + 1) : (best.Path, best.Rank, best.Count + 1);
             }
+            return false;
         }
 
+#if !MAC
         private static long Ticks(uint high, uint low) => DateTime.FromFileTimeUtc(((long)high << 32) | low).Ticks;
+#endif
 
         public static bool IsImage(string name) => ImageRank(name) != null;
         /// <summary>Un'immagine che di nome fa la copertina.</summary>
@@ -150,6 +183,7 @@ namespace Moosek.Library
         /// <summary>RECALL_ON_DATA_ACCESS o OFFLINE: il segnaposto di OneDrive per un file non scaricato.</summary>
         internal static bool IsCloudOnly(uint attributes) => (attributes & (0x400000 | 0x1000)) != 0;
 
+#if !MAC
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct FindData
         {
@@ -164,5 +198,6 @@ namespace Moosek.Library
         private static extern bool FindNextFile(IntPtr handle, out FindData data);
         [DllImport("kernel32.dll")]
         private static extern bool FindClose(IntPtr handle);
+#endif
     }
 }

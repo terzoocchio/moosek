@@ -25,7 +25,7 @@ namespace Moosek.Online
                 Artist = !Placeholder.IsArtist(track.Artist) ? track.Artist : !Placeholder.IsArtist(track.AlbumArtist) ? track.AlbumArtist : titled ? "" : guess.Artist ?? "",
                 Album = !Placeholder.IsAlbum(track.Album) ? track.Album : guess.Album ?? "",
                 Duration = track.Duration,
-                FolderHints = Catalog.AlbumFolder(track.Folder).Split('\\').Reverse().Take(2).Where(f => !f.EndsWith(":", StringComparison.Ordinal)).ToArray()
+                FolderHints = Catalog.AlbumFolder(track.Folder).Split(Here.Slash).Reverse().Take(2).Where(f => !f.EndsWith(":", StringComparison.Ordinal)).ToArray()
             };
         }
     }

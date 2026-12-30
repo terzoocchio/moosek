@@ -491,7 +491,7 @@ namespace Moosek.Library
             {
                 try
                 {
-                    var watcher = new FileSystemWatcher(root.EndsWith(":", StringComparison.Ordinal) ? root + "\\" : root)
+                    var watcher = new FileSystemWatcher(root.EndsWith(":", StringComparison.Ordinal) ? root + Here.SlashText : root)
                     {
                         IncludeSubdirectories = true, InternalBufferSize = 64 * 1024,
                         NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size

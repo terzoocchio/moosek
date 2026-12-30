@@ -7,8 +7,13 @@ namespace Moosek
     /// <summary>Dove Moosek tiene le sue cose. Le playlist e le impostazioni seguono l'utente; indice e cache si possono cancellare.</summary>
     internal static class AppPaths
     {
+#if MAC
+        private static string _data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Moosek");
+        private static string _cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Caches", "Moosek");
+#else
         private static string _data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Moosek");
         private static string _cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moosek");
+#endif
 
         public static string Data => _data;
         public static string Settings => Path.Combine(_data, "impostazioni.json");
@@ -84,12 +89,18 @@ namespace Moosek
         /// <summary>Mette <paramref name="source"/> al posto di <paramref name="target"/> in un colpo solo.</summary>
         public static void Swap(string source, string target)
         {
+#if MAC
+            File.Move(source, target, true);
+#else
             if (MoveFileEx(source, target, 1 | 8)) return; // REPLACE_EXISTING | WRITE_THROUGH
             int error = Marshal.GetLastWin32Error();
             throw new IOException(new System.ComponentModel.Win32Exception(error).Message, unchecked((int)0x80070000) | error);
+#endif
         }
 
+#if !MAC
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileEx(string existing, string replacement, int flags);
+#endif
     }
 }

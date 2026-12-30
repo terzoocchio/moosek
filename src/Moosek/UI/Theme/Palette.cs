@@ -2,9 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+#if MAC
+using Avalonia.Media;
+using Picture = Avalonia.Media.Imaging.Bitmap;
+#else
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Picture = System.Windows.Media.Imaging.BitmapSource;
+#endif
 
 namespace Moosek.UI
 {
@@ -117,7 +123,7 @@ namespace Moosek.UI
 
         private sealed class Cluster { public Oklab Color; public double Share; }
 
-        public static SleeveColors FromCover(BitmapSource cover)
+        public static SleeveColors FromCover(Picture cover)
         {
             var clusters = Clusters(Sample(cover));
             var ground = clusters.OrderByDescending(c => Math.Pow(c.Share, 0.6) * (0.35 + Math.Min(c.Color.Chroma, 0.15) / 0.15)).First();
@@ -167,15 +173,19 @@ namespace Moosek.UI
         }
 
         /// <summary>La copertina ridotta a poche decine di punti; il bordo conta di più, perché è ciò che tocca il fondo.</summary>
-        private static List<(Oklab Color, double Weight)> Sample(BitmapSource cover)
+        private static List<(Oklab Color, double Weight)> Sample(Picture cover)
         {
             const int size = 40;
+#if MAC
+            var bytes = Tags.CoverStore.Points(Tags.CoverStore.Shrink(cover, size), out int w, out int h);
+#else
             BitmapSource small = cover.PixelWidth <= size && cover.PixelHeight <= size ? cover
                 : new TransformedBitmap(cover, new ScaleTransform(size / (double)cover.PixelWidth, size / (double)cover.PixelHeight));
             small = new FormatConvertedBitmap(small, PixelFormats.Bgr32, null, 0);
             int w = small.PixelWidth, h = small.PixelHeight;
             var bytes = new byte[w * h * 4];
             small.CopyPixels(bytes, w * 4, 0);
+#endif
             var points = new List<(Oklab, double)>(w * h);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)

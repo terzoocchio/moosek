@@ -58,7 +58,7 @@ namespace Moosek.Library
         {
             get
             {
-                int slash = Path.LastIndexOf('\\');
+                int slash = Path.LastIndexOf(Here.Slash);
                 return slash > 2 ? Path.Substring(0, slash) : System.IO.Path.GetDirectoryName(Path) ?? ""; // GetDirectoryName da solo, su migliaia di brani, si sente
             }
         }
